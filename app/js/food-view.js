@@ -12,7 +12,7 @@ const MACRO = [['p', 'Białko'], ['f', 'Tłuszcz'], ['c', 'Węglowodany']];
 const line = (e) => `B ${nf(e.p)} · T ${nf(e.f)} · W ${nf(e.c)}`;
 
 export function foodFeature(ctx) {
-  const { ui, store } = ctx;
+  const { ui, store, handoff } = ctx;
   const db = () => store.db;
   const day = () => ui.foodDay || ctx.today;
   let jobs = []; // zapytania w toku: { id, label, day, error, input }
@@ -37,7 +37,7 @@ export function foodFeature(ctx) {
     return `${header('Jedzenie', d === today ? cap(fmt(d, 'dayMonth')) : `${cap(fmt(d, 'weekday'))}, ${relative(d, today)}`, nav, '')}
       ${top}
       <form id="food-form" class="composer"><textarea name="text" rows="1" maxlength="600" placeholder="np. 2 jajka i kromka chleba" aria-label="Co było jedzone" enterkeyhint="send"></textarea><button class="round ink" type="submit" aria-label="Dodaj">${icon('wyslij')}</button></form>
-      <div class="ways"><label class="btn file">${icon('aparat')}Zdjęcie<input type="file" accept="image/*" data-change="f-photo"></label>
+      <div class="ways">${handoff.on() ? `<button class="btn" data-act="f-photo-app">${icon('aparat')}Zdjęcie</button>` : `<label class="btn file">${icon('aparat')}Zdjęcie<input type="file" accept="image/*" data-change="f-photo"></label>`}
         <button class="btn" data-act="f-scan">${icon('kod')}Kod</button><button class="btn" data-act="f-new">${icon('plus')}Ręcznie</button></div>
       ${known.length ? section('Ulubione i znane', `<div class="chips known">${known.map((x) => `<button data-act="f-quick" data-id="${x.id}" data-key="q-${x.id}">${x.fav ? icon('gwiazdka') : ''}${esc(x.name)} <small>${N.portion(x.per100, x.g).kcal} kcal</small></button>`).join('')}</div>`, '<button class="link" data-act="f-known">Wszystkie</button>') : ''}
       ${section(d === today ? 'Zjedzone dziś' : 'Zjedzone', waiting || rows ? `<ul>${waiting}${rows}</ul>` : '')}
@@ -52,16 +52,35 @@ export function foodFeature(ctx) {
     try {
       const images = job.file ? [await ai.photo(job.file)] : [];
       const r = await ai.ask({ system: FOOD_PROMPT, messages: [{ role: 'user', text: job.text || 'Oszacuj ten posiłek.', images }], schema: FOOD_SCHEMA });
-      const items = (Array.isArray(r.items) ? r.items : []).map((x) => cleanFood(x, store.newId())).filter(Boolean);
-      if (!items.length) throw new ai.AiError(typeof r.note === 'string' && r.note ? r.note : 'Nie widzę tu jedzenia.');
+      const items = clean(r);
+      if (!items.length) throw new ai.AiError(nothing(r));
       jobs = jobs.filter((j) => j !== job);
-      ctx.commit(() => items.forEach((x) => addFood(db(), job.day, { ...x, ...(r.sure === false && { rough: true }) }, job.at, 'ai')), `Dodano ${N.sum(items).kcal} kcal i ${nf(Math.round(N.sum(items).p))} g białka.`);
+      save(r, items, job);
     } catch (e) {
       job.error = e instanceof ai.AiError ? e.message : 'Coś poszło nie tak. Spróbuj jeszcze raz.';
       ctx.render();
     }
   }
+  const clean = (r) => (Array.isArray(r?.items) ? r.items : []).map((x) => cleanFood(x, store.newId())).filter(Boolean);
+  const nothing = (r) => (typeof r?.note === 'string' && r.note ? r.note : 'Nie widzę tu jedzenia.');
+  const save = (r, items, { day: d, at }) => ctx.commit(
+    () => items.forEach((x) => addFood(db(), d, { ...x, ...(r.sure === false && { rough: true }) }, at, 'ai')),
+    `Dodano ${N.sum(items).kcal} kcal i ${nf(Math.round(N.sum(items).p))} g białka.`,
+  );
+  const viaApp = (text, photo) => handoff.start({
+    kind: 'food', key: 'items', meta: { day: day(), at: nowTime() }, photo, system: FOOD_PROMPT, schema: FOOD_SCHEMA,
+    text: photo ? `Oszacuj posiłek ze zdjęcia.${text ? ` Podpowiedź: ${text}` : ''}` : `Posiłek: ${text}`,
+  });
+  handoff.register('food', (r, _, meta) => {
+    ctx.go('jedzenie');
+    const items = clean(r);
+    if (items.length) save(r, items, meta);
+    else ctx.toast(nothing(r));
+  });
+  handoff.register('label', (r, _, meta) => labelRead(r, meta.code));
+
   function estimate(text, file) {
+    if (handoff.on()) return viaApp(text, false);
     if (!ai.ready()) return ctx.needKey();
     const job = { id: store.newId(), label: text || 'Zdjęcie posiłku', text, file, day: day(), at: nowTime() };
     jobs.push(job);
@@ -135,8 +154,14 @@ export function foodFeature(ctx) {
     }
     if (found) return productSheet(found, { title: 'Znaleziono', note: 'Dane z Open Food Facts. Porównaj je z etykietą.' });
     ctx.openSheet({ type: 'missing', code }, 'Nie znam tego kodu', `<p class="lead">${problem}</p>
-      <div class="actions"><label class="btn primary file">Zdjęcie tabeli wartości<input type="file" accept="image/*" data-change="f-label"></label><button class="btn" data-act="f-new">Wpisz ręcznie</button></div>
+      <div class="actions">${handoff.on() ? '<button class="btn primary" data-act="f-label-app">Zdjęcie tabeli wartości</button>' : '<label class="btn primary file">Zdjęcie tabeli wartości<input type="file" accept="image/*" data-change="f-label"></label>'}<button class="btn" data-act="f-new">Wpisz ręcznie</button></div>
       <p class="note">Po dodaniu apka zapamięta ten kod.</p>`);
+  }
+
+  function labelRead(r, code) {
+    const x = r?.found && cleanFood({ ...r, g: r.g || 100 }, 'x');
+    if (!x) return ctx.openSheet({ type: 'missing', code }, 'Nie udało się odczytać', '<p class="lead">Tabela jest nieczytelna. Zrób zdjęcie z bliska i prosto albo wpisz wartości ręcznie.</p><button class="btn primary big" data-act="f-new">Wpisz ręcznie</button>');
+    return productSheet({ code, name: x.name, per100: { kcal: x.kcal, p: x.p, f: x.f, c: x.c }, g: x.g }, { title: 'Sprawdź i dodaj' });
   }
 
   async function readLabel(file) {
@@ -145,9 +170,7 @@ export function foodFeature(ctx) {
     ctx.openSheet({ type: 'info' }, 'Czytam etykietę', '<p class="lead busy">Gemini odczytuje wartości</p>');
     try {
       const r = await ai.ask({ system: LABEL_PROMPT, messages: [{ role: 'user', text: 'Odczytaj etykietę.', images: [await ai.photo(file, 1500)] }], schema: LABEL_SCHEMA });
-      const x = r.found && cleanFood({ ...r, g: r.g || 100 }, 'x');
-      if (!x) throw new ai.AiError('Tabela jest nieczytelna. Zrób zdjęcie z bliska i prosto.');
-      productSheet({ code, name: x.name, per100: { kcal: x.kcal, p: x.p, f: x.f, c: x.c }, g: x.g }, { title: 'Sprawdź i dodaj' });
+      labelRead(r, code);
     } catch (e) {
       ctx.fail('Nie udało się odczytać', e);
     }
@@ -176,6 +199,8 @@ export function foodFeature(ctx) {
         ctx.render();
       },
       'f-scan': scanSheet,
+      'f-photo-app': () => viaApp(document.querySelector('#food-form').elements.text.value.trim(), true),
+      'f-label-app': () => handoff.start({ kind: 'label', key: 'found', meta: { code: ctx.sheet().code }, photo: true, system: LABEL_PROMPT, schema: LABEL_SCHEMA, text: 'Odczytaj etykietę ze zdjęcia.' }),
       'f-new': () => productSheet({ code: ctx.sheet()?.type === 'missing' ? ctx.sheet().code : undefined, g: 100 }, { title: 'Nowy produkt' }),
       'f-g'(el) {
         document.querySelector('#product-form').elements.g.value = el.dataset.g;
@@ -232,7 +257,7 @@ export function foodFeature(ctx) {
       'food-form'(form) {
         const text = form.elements.text.value.trim();
         if (!text) return form.elements.text.focus();
-        if (ai.ready()) form.elements.text.value = '';
+        if (handoff.on() || ai.ready()) form.elements.text.value = '';
         estimate(text);
       },
       'code-form'(form) {

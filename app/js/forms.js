@@ -134,10 +134,8 @@ export function settingsForm(db, connected) {
     <label class="switch"><input type="checkbox" data-change="remind-on" ${remind.on ? 'checked' : ''}><span>Popędzaj mnie<small>Rano o tym, co odpuszczasz, wieczorem o tym, co jeszcze czeka. Także o planach i wizytach.</small></span></label>
     <div class="pair"><label class="field"><span>Rano</span><input type="time" data-change="remind-rano" value="${remind.rano}"></label><label class="field"><span>Wieczorem</span><input type="time" data-change="remind-wieczor" value="${remind.wieczor}"></label></div>
     <h3>Kroki i sen</h3><p class="note">Kroki liczy telefon. Sen może zapisywać się sam: w aplikacji Skróty → Automatyzacja → Sen dodaj czynności Passy „Idę spać” i „Już nie śpię”.</p><div class="actions"><button class="btn" data-act="health">${db.settings.health ? 'Odśwież teraz' : 'Włącz kroki'}</button><button class="btn" data-act="tests">Sprawdź funkcje telefonu</button></div>` : ''}
-    <h3>Cele i Gemini</h3>
-    <div class="actions"><button class="btn" data-act="goals">Cele kalorii i makro</button>${connected
-      ? '<button class="btn danger" data-act="c-forget">Usuń klucz Gemini</button>'
-      : '<button class="btn" data-act="tab" data-tab="trener">Połącz Gemini</button>'}</div>
+    <h3>Cele i trener</h3>
+    <div class="actions"><button class="btn" data-act="goals">Cele kalorii i makro</button><button class="btn" data-act="ai-choice">Kto odpowiada</button>${connected ? '<button class="btn danger" data-act="c-forget">Usuń klucz API</button>' : ''}</div>
     <h3>Kopia zapasowa</h3>
     <p class="note">Wszystko jest zapisane tylko w tym telefonie. Usunięcie aplikacji kasuje dane, więc co jakiś czas zapisz kopię w Plikach lub wyślij ją do siebie.</p>
     <div class="actions"><button class="btn" data-act="export">Zapisz kopię</button>

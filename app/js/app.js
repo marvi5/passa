@@ -3,6 +3,7 @@ import * as L from './logic.js';
 import * as store from './store.js';
 import { evalAll, habitSheet, installed, plansScreen, progressScreen, streaksScreen, todayScreen } from './screens.js';
 import { itemForm, readForm, settingsForm, sheetFrame, syncForm, syncWhen } from './forms.js';
+import { handoffFeature } from './handoff.js';
 import { trainingFeature } from './training-view.js';
 import { foodFeature } from './food-view.js';
 import { coachFeature } from './coach-view.js';
@@ -50,11 +51,13 @@ const ctx = {
     openSheet({ type: 'info' }, title, `<p class="lead">${esc(e instanceof AiError ? e.message : 'Coś poszło nie tak. Spróbuj jeszcze raz.')}</p>`);
   },
 };
+const handoff = handoffFeature(ctx);
+ctx.handoff = handoff;
 const training = trainingFeature(ctx);
 const food = foodFeature(ctx);
 const coach = coachFeature(ctx);
 const life = lifeFeature(ctx);
-const features = [training, food, coach, life];
+const features = [handoff, training, food, coach, life];
 
 const PROGRESS = { passy: streaksScreen, plany: plansScreen, liczby: progressScreen };
 const SCREENS = {
@@ -262,6 +265,7 @@ async function importData(file) {
 let askedHealth = false; // true, gdy ktoś stuknął przycisk i czeka na odpowiedź
 native.listen((message) => {
   if (message?.type === 'sets') training.fromPhone(message);
+  if (message?.type === 'paste') handoff.fromPhone(message);
   if (message?.type !== 'health') return;
   const asked = askedHealth;
   askedHealth = false;
@@ -521,6 +525,7 @@ document.addEventListener('visibilitychange', () => {
   refreshDay();
   refreshHealth();
   training.onVisible();
+  handoff.onVisible();
 });
 // Enter wysyła wiadomość i wpis jedzenia; Shift+Enter dodaje linię.
 document.addEventListener('keydown', (e) => {
@@ -554,3 +559,4 @@ refreshHealth();
 planReminders();
 if (store.db.live) native.askNews();
 else native.endWorkout();
+handoff.resume();

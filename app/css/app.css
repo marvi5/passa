@@ -420,6 +420,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .keycard ol { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; }
 .keycard a { color: var(--live-text); }
 
+/* Pytanie do aplikacji */
+.steps { margin: 4px 0 0; padding-inline-start: 22px; display: grid; gap: 8px; }
+.choices { display: grid; gap: 6px; }
+.switch input[type=radio] { border-radius: 50%; }
+
 /* Ważny powód ma wszędzie ten sam niebieski */
 .cal .skip b, .cal .skip.on b { background: none; border: 2px solid #4a8df0; }
 .chain .skip::after { width: 11px; height: 11px; background: #4a8df0; }

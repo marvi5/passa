@@ -43,7 +43,7 @@ export function yearCard(db, year, today) {
 }
 
 export function trainingFeature(ctx) {
-  const { ui, store } = ctx;
+  const { ui, store, handoff } = ctx;
   const player = document.querySelector('#player');
   let draft = null;
   let timer = null;
@@ -86,7 +86,7 @@ export function trainingFeature(ctx) {
       ${plan.length ? section(esc(day.name), `${pick}<ul>${rows}</ul>
         <div class="actions"><button class="btn" data-act="w-ex" data-day="${day.id}">Dodaj ćwiczenie</button><button class="btn" data-act="w-edit-day" data-id="${day.id}">Edytuj dzień</button></div>`)
         : `<p class="empty">Nie masz jeszcze planu. Wczytaj go ze zrzutów innej aplikacji albo dodaj dzień ręcznie.</p><div class="actions"><button class="btn" data-act="w-new-day">Dodaj dzień</button></div>`}
-      <label class="btn file wide">Wczytaj plan ze zrzutów<input type="file" accept="image/*" multiple data-change="w-photos"></label>
+      ${handoff.on() ? '<button class="btn wide" data-act="w-photos-app">Wczytaj plan ze zrzutów</button>' : '<label class="btn file wide">Wczytaj plan ze zrzutów<input type="file" accept="image/*" multiple data-change="w-photos"></label>'}
       ${section('Historia', recent.length ? `<ul>${recent.map((s) => `<li class="row"><button class="main" data-act="w-session" data-id="${s.id}"><span class="txt">${esc(s.name)}<small>${cap(fmt(s.date, 'short'))}${duration(s) ? ` · ${duration(s)}` : ''}${s.light ? ' · lżejszy' : ''}</small></span><span class="when">${nf(T.tonnage(s))} kg</span></button></li>`).join('')}</ul>` : '')}
       ${sessions.length > recent.length ? '<button class="link wide" data-act="w-all">Pokaż wszystkie</button>' : ''}`;
   }
@@ -346,14 +346,20 @@ export function trainingFeature(ctx) {
       const images = [];
       for (const f of [...files].slice(0, 12)) images.push(await ai.photo(f, 1500));
       const r = await ai.ask({ system: PLAN_PROMPT, messages: [{ role: 'user', text: 'Przepisz ten plan.', images }], schema: PLAN_SCHEMA });
-      adding = cleanDays(r.days, store.newId, ctx.today);
-      if (!adding.length) throw new ai.AiError('Nie widzę na tych zdjęciach planu treningowego.');
-      ctx.openSheet({ type: 'info' }, 'Sprawdź plan', `${r.note ? `<p class="lead">${esc(r.note)}</p>` : ''}${adding.map((d) => `<h3>${esc(d.name)}${d.weekdays.length ? ` (${d.weekdays.map((w) => DAY_SHORT[w]).join(', ')})` : ''}</h3><ul>${d.exercises.map((e) => `<li class="row plain"><span class="txt">${esc(nameExercise(e))}</span></li>`).join('')}</ul>`).join('')}
-        <div class="actions"><button class="btn primary" data-act="w-plan-save" data-mode="add">Dodaj do planu</button><button class="btn" data-act="w-plan-save" data-mode="replace">Zastąp plan</button></div>`);
+      reviewPlan(r);
     } catch (e) {
       ctx.fail('Nie udało się odczytać planu', e);
     }
   }
+
+  /** Pokazuje odczytany plan do zatwierdzenia. */
+  function reviewPlan(r) {
+    adding = cleanDays(r?.days, store.newId, ctx.today);
+    if (!adding.length) return ctx.openSheet({ type: 'info' }, 'Nie widzę planu', '<p class="lead">Na tych zdjęciach nie ma planu treningowego.</p>');
+    return ctx.openSheet({ type: 'info' }, 'Sprawdź plan', `${r.note ? `<p class="lead">${esc(r.note)}</p>` : ''}${adding.map((d) => `<h3>${esc(d.name)}${d.weekdays.length ? ` (${d.weekdays.map((w) => DAY_SHORT[w]).join(', ')})` : ''}</h3><ul>${d.exercises.map((e) => `<li class="row plain"><span class="txt">${esc(nameExercise(e))}</span></li>`).join('')}</ul>`).join('')}
+        <div class="actions"><button class="btn primary" data-act="w-plan-save" data-mode="add">Dodaj do planu</button><button class="btn" data-act="w-plan-save" data-mode="replace">Zastąp plan</button></div>`);
+  }
+  handoff.register('plan', reviewPlan);
 
   const error = (form, text, name) => {
     const box = form.querySelector('[data-error]');
@@ -396,6 +402,7 @@ export function trainingFeature(ctx) {
         openPlayer();
       },
       'w-resume': openPlayer,
+      'w-photos-app': () => handoff.start({ kind: 'plan', key: 'days', photo: true, system: PLAN_PROMPT, schema: PLAN_SCHEMA, text: 'Przepisz plan ze zdjęć.' }),
       'w-new-day': () => daySheet(null),
       'w-edit-day': (el) => daySheet(findDay(el.dataset.id)),
       'w-ex': (el) => exerciseSheet(el.dataset.id ? findEx(el.dataset.id) : null, el.dataset.day),

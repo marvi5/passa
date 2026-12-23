@@ -4,7 +4,7 @@ const VERSION = 'passa-dev';
 const FILES = [
   './', 'wersja.json', 'manifest.webmanifest', 'css/app.css',
   'js/ai.js', 'js/app.js', 'js/barcode.js', 'js/coach.js', 'js/coach-view.js', 'js/dates.js', 'js/day.js', 'js/food-view.js',
-  'js/forms.js', 'js/life-view.js', 'js/lock.js', 'js/logic.js', 'js/native.js', 'js/nutrition.js', 'js/packs.js', 'js/scan.js', 'js/screens.js',
+  'js/forms.js', 'js/handoff.js', 'js/life-view.js', 'js/lock.js', 'js/logic.js', 'js/native.js', 'js/nutrition.js', 'js/packs.js', 'js/scan.js', 'js/screens.js',
   'js/store.js', 'js/training.js', 'js/training-view.js', 'js/ui.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
