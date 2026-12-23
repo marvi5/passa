@@ -17,8 +17,9 @@ env:
   WERSJA: 0.1.${{ github.run_number }}
 
 jobs:
+  # Dwa rodzaje Maków, bo mają osobne kolejki, a macos-26 bywa zajęty godzinami.
   apka:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -65,7 +66,7 @@ jobs:
           if-no-files-found: ignore
 
   testy:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
