@@ -519,7 +519,7 @@ if (installed()) navigator.storage?.persist?.().catch(() => {});
 
 // Na "localhost" bez pamięci offline, żeby przy zmianach w kodzie zawsze była świeża wersja.
 // Tryb offline można sprawdzić lokalnie pod adresem 127.0.0.1.
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // Apka natywna czeka na ten znak. Jeśli nowa wersja go nie wyśle, wróci do poprzedniej.
 native.ready();
