@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "tools/build.mjs", ".github/workflows/strona.yml"]
+    paths: ["app/**", "tools/build.mjs", "package.json", ".github/workflows/strona.yml"]
 
 permissions:
   contents: read
