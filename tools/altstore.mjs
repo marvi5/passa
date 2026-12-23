@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const CAMERA = 'Do zdjęć posiłków i skanowania kodów kreskowych.';
-export const HEALTH = 'Do kroków i snu na ekranie Dziś.';
+export const MOTION = 'Do liczenia kroków na ekranie Dziś.';
 
 export function source({ repo, version, build, size, tag, date }) {
   const [owner, name] = repo.split('/');
@@ -30,7 +30,7 @@ export function source({ repo, version, build, size, tag, date }) {
         size, minOSVersion: '17.0',
       }],
       // AltStore porównuje to z plikiem .ipa i odmawia instalacji, gdy coś się nie zgadza.
-      appPermissions: { entitlements: [], privacy: { NSCameraUsageDescription: CAMERA, NSHealthShareUsageDescription: HEALTH } },
+      appPermissions: { entitlements: [], privacy: { NSCameraUsageDescription: CAMERA, NSMotionUsageDescription: MOTION } },
     }],
     news: [],
   };

@@ -110,7 +110,7 @@ struct PassaWebView: UIViewRepresentable {
             Task { @MainActor in
                 var answer: [String: Any] = ["type": "health"]
                 do {
-                    answer["report"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(await HealthReader.read()))
+                    answer["report"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(await PhoneReport.read()))
                 } catch {
                     answer["error"] = error.localizedDescription
                 }

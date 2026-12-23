@@ -40,7 +40,7 @@ targets:
         # Cisza w tle podczas treningu, żeby dzwonek zagrał przy zablokowanym telefonie.
         UIBackgroundModes: [audio]
         NSCameraUsageDescription: Do zdjęć posiłków i skanowania kodów kreskowych.
-        NSHealthShareUsageDescription: Do kroków i snu na ekranie Dziś.
+        NSMotionUsageDescription: Do liczenia kroków na ekranie Dziś.
         PassaUpdateURL: $(PASSA_UPDATE_URL)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

@@ -85,7 +85,7 @@ export function sleepAvg(db, today, n = 7) {
   return { nights: list.length, avg: list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null };
 }
 
-/** Dopisuje kroki i sen ze Zdrowia. Sen wpisany ręcznie ma pierwszeństwo. Zwraca liczbę zmienionych dni. */
+/** Dopisuje kroki i sen z telefonu. Sen wpisany ręcznie ma pierwszeństwo. Zwraca liczbę zmienionych dni. */
 export function applyHealth(db, report) {
   const date = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
   const time = (t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
@@ -97,8 +97,8 @@ export function applyHealth(db, report) {
   }
   for (const [d, s] of Object.entries(report?.sleep || {})) {
     const old = db.sleep[d];
-    if (!date(d) || !time(s?.from) || !time(s?.to) || (old && old.src !== 'zdrowie') || (old?.from === s.from && old?.to === s.to)) continue;
-    db.sleep[d] = { from: s.from, to: s.to, src: 'zdrowie' };
+    if (!date(d) || !time(s?.from) || !time(s?.to) || (old && old.src !== 'telefon') || (old?.from === s.from && old?.to === s.to)) continue;
+    db.sleep[d] = { from: s.from, to: s.to, src: 'telefon' };
     changed++;
   }
   return changed;

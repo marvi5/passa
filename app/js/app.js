@@ -257,7 +257,7 @@ async function importData(file) {
   }, 'Wczytano dane z pliku.');
 }
 
-/* ---------- Zdrowie (tylko w apce na iPhone'a) ---------- */
+/* ---------- Kroki i sen (tylko w apce na iPhone'a) ---------- */
 
 let askedHealth = false; // true, gdy ktoś stuknął przycisk i czeka na odpowiedź
 native.listen((message) => {
@@ -268,7 +268,7 @@ native.listen((message) => {
   if (message.error) {
     if (asked) {
       closeSheet();
-      toast(`Zdrowie: ${message.error}`);
+      toast(message.error);
     }
     return;
   }
@@ -280,7 +280,7 @@ native.listen((message) => {
   if (JSON.stringify([db.steps, db.sleep, db.settings.health]) !== before) commit(() => {});
   if (!asked) return;
   closeSheet();
-  toast(any ? `Zdrowie połączone. Zaktualizowane dni: ${changed}.` : 'Zdrowie nie podało danych. Sprawdź zgodę w Ustawieniach telefonu.');
+  toast(any ? `Kroki włączone. Zaktualizowane dni: ${changed}.` : 'Telefon nie ma jeszcze kroków. Sprawdź zgodę: Ustawienia → Passa → Ruch i fitness.');
 });
 const refreshHealth = () => store.db.settings.health && native.askHealth();
 

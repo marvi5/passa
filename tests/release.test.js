@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from '../tools/build.mjs';
-import { CAMERA, HEALTH, source } from '../tools/altstore.mjs';
+import { CAMERA, MOTION, source } from '../tools/altstore.mjs';
 import { mergeExtra, upgrade } from '../app/js/store.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -37,7 +37,7 @@ test('opis dla AltStore zgadza się z apką', () => {
   const project = read('ios/project.yml');
   assert.match(project, new RegExp(`PRODUCT_BUNDLE_IDENTIFIER: ${app.bundleIdentifier}\\n`));
   assert.ok(project.includes(`NSCameraUsageDescription: ${CAMERA}`));
-  assert.ok(project.includes(`NSHealthShareUsageDescription: ${HEALTH}`));
+  assert.ok(project.includes(`NSMotionUsageDescription: ${MOTION}`));
   assert.equal(app.versions[0].downloadURL, 'https://github.com/ktos/passa/releases/download/iphone-7/Passa.ipa');
 });
 

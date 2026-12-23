@@ -51,11 +51,8 @@ struct StartView: View {
                         .frame(minHeight: 44)
                 }
 
-                step(
-                    "4. Zdrowie",
-                    "Stuknij i zezwól na odczyt kroków i snu. Jeśli wyskoczy błąd, wyślij mi zrzut."
-                ) {
-                    button("Odczytaj kroki i sen") { await readHealth() }
+                step("4. Kroki i sen", "Stuknij i zezwól na dostęp do ruchu. Kroki liczy sam telefon.") {
+                    button("Odczytaj kroki") { await readReport() }
                     message(healthMessage)
                 }
 
@@ -123,16 +120,11 @@ struct StartView: View {
         }
     }
 
-    private func readHealth() async {
+    private func readReport() async {
         do {
-            let report = try await HealthReader.read()
-            let today = HealthReader.dayKey(Date(), .current)
-            let steps = report.steps[today].map { "\($0) kroków dziś" } ?? "brak kroków z dziś"
-            let night = report.sleep[today].map { "sen \($0.from)–\($0.to)" } ?? "brak snu z tej nocy"
-            healthMessage = "Odczytane: \(steps), \(night). Dni z krokami: \(report.steps.count)."
-            if report == HealthReport() {
-                healthMessage = "Brak danych. Sprawdź zgodę: Ustawienia → Zdrowie → Dostęp do danych → Passa."
-            }
+            let report = try await PhoneReport.read()
+            let today = PhoneReport.dayKey(Date())
+            healthMessage = "Dziś \(report.steps[today] ?? 0) kroków, dni z krokami: \(report.steps.count), noce ze Skrótów: \(report.sleep.count)."
         } catch {
             healthMessage = "Nie udało się: \(error.localizedDescription)"
         }
