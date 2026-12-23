@@ -2,98 +2,137 @@ import ActivityKit
 import Foundation
 import UserNotifications
 
-struct PlannedSet {
+struct PlannedSet: Codable, Hashable {
     let exercise: String
     let number: Int
     let count: Int
     let goal: String
+    /// Przerwa po tej serii, w sekundach.
+    let rest: Int
 }
 
-/// Krótki trening na próbę. Działa też wtedy, gdy apka jest w tle, bo wywołuje go przycisk z okienka.
+/// Trwający trening widziany przez telefon. Zapisuje się od razu, bo przycisk z okienka
+/// może obudzić apkę, której ekrany jeszcze nie działają.
+struct WorkoutState: Codable, Equatable {
+    var id: String
+    var title: String
+    /// Serie, które zostały; pierwsza jest bieżąca.
+    var sets: [PlannedSet]
+    var restStart: Date?
+    var restEnd: Date?
+    var ring: Bool
+    /// Kiedy zaliczono serie przyciskiem z okienka. Passa dopisuje je do treningu.
+    var pressed: [Date] = []
+
+    mutating func completeSet(at now: Date) {
+        guard let done = sets.first else { return }
+        sets.removeFirst()
+        pressed.append(now)
+        let resting = !sets.isEmpty && done.rest > 0
+        restStart = resting ? now : nil
+        restEnd = resting ? now.addingTimeInterval(TimeInterval(done.rest)) : nil
+    }
+}
+
 @MainActor
 enum Workout {
-    static let doneKey = "setsDone"
-    static let lockScreenKey = "setsDoneFromLockScreen"
-    static let restSeconds: TimeInterval = 30
+    /// Apka podpina tu dzwonek i ekrany Passy.
+    static var onChange: ((WorkoutState?) -> Void)?
 
-    static let sets: [PlannedSet] = [
-        PlannedSet(exercise: "Ściąganie drążka", number: 1, count: 3, goal: "70 kg × 8"),
-        PlannedSet(exercise: "Ściąganie drążka", number: 2, count: 3, goal: "70 kg × 8"),
-        PlannedSet(exercise: "Ściąganie drążka", number: 3, count: 3, goal: "60 kg × 7"),
-        PlannedSet(exercise: "Wiosłowanie hantlem", number: 1, count: 3, goal: "35 kg × 8"),
-        PlannedSet(exercise: "Wiosłowanie hantlem", number: 2, count: 3, goal: "35 kg × 8"),
-        PlannedSet(exercise: "Wiosłowanie hantlem", number: 3, count: 3, goal: "35 kg × 8"),
-    ]
+    private static let key = "workoutState"
 
-    private static var store: UserDefaults { .standard }
+    static var state: WorkoutState? {
+        get { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(WorkoutState.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: key) }
+    }
 
-    static func start() async throws {
-        await finish()
-        store.set(0, forKey: doneKey)
-        store.set(0, forKey: lockScreenKey)
-        let content = restContent(for: sets[0])
-        _ = try Activity.request(
-            attributes: RestAttributes(workout: "Próbny trening"),
-            content: content,
-            pushType: nil
-        )
-        await announceRestEnd(content.state)
+    /// Nowy stan z Passy. `seen` to liczba stuknięć z okienka, o których Passa już wie;
+    /// jeśli nie zna wszystkich, jej stan jest nieaktualny i najpierw dostaje brakujące.
+    static func apply(_ new: WorkoutState, seen: Int) async {
+        var next = new
+        if let old = state, old.id == new.id {
+            guard seen >= old.pressed.count else {
+                onChange?(old)
+                return
+            }
+            next.pressed = old.pressed
+        }
+        state = next
+        await show(next)
     }
 
     static func completeSet() async {
-        let done = store.integer(forKey: doneKey) + 1
-        store.set(done, forKey: doneKey)
-        store.set(store.integer(forKey: lockScreenKey) + 1, forKey: lockScreenKey)
-        guard done < sets.count else {
-            await finish()
-            return
-        }
-        let content = restContent(for: sets[done])
-        for activity in Activity<RestAttributes>.activities {
-            await activity.update(content)
-        }
-        await announceRestEnd(content.state)
+        guard var current = state else { return }
+        current.completeSet(at: Date())
+        state = current
+        await show(current)
     }
 
-    static func finish() async {
+    static func restFinished() async {
+        guard var current = state, current.restEnd != nil else { return }
+        current.restStart = nil
+        current.restEnd = nil
+        state = current
+        await show(current)
+    }
+
+    static func end() async {
+        state = nil
+        cancelRestNotification()
         for activity in Activity<RestAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
+        onChange?(nil)
+    }
+
+    private static func show(_ current: WorkoutState) async {
+        let next = current.sets.first
+        let content = ActivityContent(
+            state: RestAttributes.ContentState(
+                exercise: next?.exercise ?? current.title,
+                setNumber: next?.number ?? 0,
+                setCount: next?.count ?? 0,
+                goal: next?.goal ?? "",
+                restStart: current.restStart,
+                restEnd: current.restEnd,
+                finished: next == nil
+            ),
+            // Po tej chwili system sam przerysuje okienko, nawet gdy apka śpi.
+            staleDate: current.restEnd
+        )
+        let running = Activity<RestAttributes>.activities
+        if running.isEmpty {
+            // Nowe okienko można otworzyć tylko z otwartej apki; w tle zostaje samo powiadomienie.
+            _ = try? Activity.request(attributes: RestAttributes(workout: current.title), content: content, pushType: nil)
+        }
+        for activity in running { await activity.update(content) }
+        // W trakcie aktualizacji mogło przyjść coś nowszego; wtedy resztą zajmie się tamto wywołanie.
+        guard state == current else { return }
+
+        cancelRestNotification()
+        if let end = current.restEnd, let next {
+            // Zapas na wypadek, gdyby system uśpił apkę. Gdy dzwonek zagra, to powiadomienie jest odwoływane.
+            try? await notify(
+                id: "rest", title: "Koniec przerwy",
+                body: "\(next.exercise), seria \(next.number) z \(next.count): \(next.goal)",
+                after: end.timeIntervalSinceNow + 1.5,
+                sound: current.ring ? UNNotificationSound(named: UNNotificationSoundName("dzwonek.wav")) : .default
+            )
+            guard state == current else { return }
+        }
+        onChange?(current)
+    }
+
+    static func cancelRestNotification() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
     }
 
-    /// Po `staleDate` system sam przerysowuje okienko, więc koniec przerwy widać bez budzenia apki.
-    private static func restContent(for planned: PlannedSet) -> ActivityContent<RestAttributes.ContentState> {
-        let now = Date()
-        let end = now.addingTimeInterval(restSeconds)
-        let state = RestAttributes.ContentState(
-            exercise: planned.exercise,
-            setNumber: planned.number,
-            setCount: planned.count,
-            goal: planned.goal,
-            restStart: now,
-            restEnd: end
-        )
-        return ActivityContent(state: state, staleDate: end)
-    }
-
-    private static func announceRestEnd(_ state: RestAttributes.ContentState) async {
-        // Brak zgody na powiadomienia nie może zatrzymać licznika.
-        try? await notify(
-            id: "rest",
-            title: "Koniec przerwy",
-            body: "\(state.exercise), seria \(state.setNumber) z \(state.setCount): \(state.goal)",
-            after: state.restEnd.timeIntervalSinceNow
-        )
-    }
-
-    static func notify(id: String, title: String, body: String, after seconds: TimeInterval) async throws {
+    static func notify(id: String, title: String, body: String, after seconds: TimeInterval, sound: UNNotificationSound? = .default) async throws {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
-        let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-        try await UNUserNotificationCenter.current().add(request)
+        content.sound = sound
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(0.5, seconds), repeats: false)
+        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 }

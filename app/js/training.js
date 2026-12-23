@@ -123,6 +123,19 @@ export function undoSet(live) {
   return live.items[best].done.pop();
 }
 
+/** Serie, które zostały, w kolejności wykonywania. first = ciężar i powtórzenia bieżącej serii. */
+export function remaining(live, sessions, first = null) {
+  const copy = structuredClone(live);
+  const out = [];
+  while (!finished(copy) && out.length < 100) {
+    const { ex, done } = copy.items[copy.cur];
+    const { w, r } = (!out.length && first) || target(copy, sessions);
+    out.push({ ex, number: done.length + 1, w, r });
+    completeSet(copy, { w, r }, 0);
+  }
+  return out;
+}
+
 export function changeRest(live, delta, now) {
   const left = Math.max(0, live.restUntil - now) + delta * 1000;
   live.restUntil = left > 0 ? now + left : null;

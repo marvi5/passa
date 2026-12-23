@@ -58,6 +58,7 @@ export function coachFeature(ctx) {
       const { did, skipped } = applyActions(db(), r.actions, { today: ctx.today, clock: nowTime(), newId: store.newId });
       Object.assign(said, { text: reply, ...(did.length && { did }), ...(skipped && { skipped }) });
       ctx.commit(() => {});
+      ctx.syncWorkout();
       show();
       if (did.length) ctx.toast('Trener wprowadził zmiany.', before, 12000);
     } catch (e) {

@@ -89,10 +89,12 @@ const okProfile = (x) =>
   x === null || (isObj(x) && ['m', 'k'].includes(x.sex) && isNum(x.age, 10, 110) && isNum(x.height, 100, 250) &&
     ['redukcja', 'utrzymanie', 'masa'].includes(x.goal) && ['siedzacy', 'ruch', 'fizyczny'].includes(x.life));
 
+const okRemind = (x) => x === undefined || (isObj(x) && typeof x.on === 'boolean' && isTime(x.rano) && isTime(x.wieczor));
+
 /** Sprawdza kształt danych, żeby uszkodzony plik kopii nie popsuł aplikacji. */
 export function isValid(d) {
   return (
-    isObj(d) && d.v === 2 && isObj(d.settings) && Number.isInteger(d.settings.dayEnd) &&
+    isObj(d) && d.v === 2 && isObj(d.settings) && Number.isInteger(d.settings.dayEnd) && okRemind(d.settings.remind) &&
     Array.isArray(d.habits) && d.habits.every(okHabit) && Array.isArray(d.tasks) && d.tasks.every(okTask) &&
     okProfile(d.profile) && isObj(d.targets) && (d.targets.mode === 'auto' || (d.targets.mode === 'own' && macros(d.targets))) &&
     byDate(d.weights, (w) => isNum(w, 20, 400)) &&

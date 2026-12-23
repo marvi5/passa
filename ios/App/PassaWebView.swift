@@ -5,9 +5,10 @@ import WebKit
 /// Okno z ekranami Passy. Pliki czyta z telefonu, więc działa bez internetu.
 struct PassaWebView: UIViewRepresentable {
     let store: ContentStore
+    let openTests: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(store: store)
+        Coordinator(store: store, openTests: openTests)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -22,6 +23,7 @@ struct PassaWebView: UIViewRepresentable {
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
+        context.coordinator.web = web
         store.willLoad()
         web.load(URLRequest(url: URL(string: "passa://app/index.html")!))
         return web
@@ -35,9 +37,21 @@ struct PassaWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         private let store: ContentStore
+        private let openTests: () -> Void
+        private var observer: NSObjectProtocol?
+        weak var web: WKWebView?
 
-        init(store: ContentStore) {
+        init(store: ContentStore, openTests: @escaping () -> Void) {
             self.store = store
+            self.openTests = openTests
+            super.init()
+            observer = NotificationCenter.default.addObserver(forName: .workoutChanged, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.sendPressed() }
+            }
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -45,9 +59,43 @@ struct PassaWebView: UIViewRepresentable {
             switch type {
             case "ready": store.confirmReady()
             case "vibrate": vibrate(body["kind"] as? String)
-            case "health": sendHealth(to: message.webView)
+            case "health": sendHealth()
+            case "workout":
+                guard let new: WorkoutMessage = decode(body) else { return }
+                Task { @MainActor in await Workout.apply(new.state, seen: new.seen) }
+            case "workoutEnd": Task { @MainActor in await Workout.end() }
+            case "workoutNews": sendPressed()
+            case "reminders":
+                guard let new: ReminderMessage = decode(body) else { return }
+                Task { await Reminders.replace(with: new.items) }
+            case "tests": openTests()
             default: break
             }
+        }
+
+        private func decode<T: Decodable>(_ body: [String: Any]) -> T? {
+            guard JSONSerialization.isValidJSONObject(body), let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+            return try? JSONDecoder().decode(T.self, from: data)
+        }
+
+        /// Dane idą do Passy jako argument, a nie jako sklejony kod.
+        private func send(_ message: [String: Any]) {
+            Task { @MainActor in
+                _ = try? await web?.callAsyncJavaScript(
+                    "window.passaNative?.(message)", arguments: ["message": message], contentWorld: .page
+                )
+            }
+        }
+
+        /// Serie zaliczone przyciskiem z okienka.
+        private func sendPressed() {
+            guard let state = Workout.state, !state.pressed.isEmpty else { return }
+            send(["type": "sets", "id": state.id, "pressed": state.pressed.map { ($0.timeIntervalSince1970 * 1000).rounded() }])
+        }
+
+        /// System potrafi zamknąć okno z powodu pamięci; dane są zapisane, więc wystarczy je otworzyć od nowa.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
         }
 
         private func vibrate(_ kind: String?) {
@@ -58,7 +106,7 @@ struct PassaWebView: UIViewRepresentable {
             }
         }
 
-        private func sendHealth(to web: WKWebView?) {
+        private func sendHealth() {
             Task { @MainActor in
                 var answer: [String: Any] = ["type": "health"]
                 do {
@@ -66,10 +114,7 @@ struct PassaWebView: UIViewRepresentable {
                 } catch {
                     answer["error"] = error.localizedDescription
                 }
-                // Dane idą jako argument, a nie jako sklejony kod.
-                _ = try? await web?.callAsyncJavaScript(
-                    "window.passaNative?.(message)", arguments: ["message": answer], contentWorld: .page
-                )
+                send(answer)
             }
         }
 
@@ -108,6 +153,26 @@ struct PassaWebView: UIViewRepresentable {
             decisionHandler(type == .camera ? .grant : .deny)
         }
     }
+}
+
+/// Stan treningu przysłany przez Passę; czasy w milisekundach.
+struct WorkoutMessage: Decodable {
+    let id: String
+    let title: String
+    let seen: Int
+    let ring: Bool
+    let restStart: Double?
+    let restEnd: Double?
+    let sets: [PlannedSet]
+
+    var state: WorkoutState {
+        func date(_ ms: Double?) -> Date? { ms.map { Date(timeIntervalSince1970: $0 / 1000) } }
+        return WorkoutState(id: id, title: title, sets: sets, restStart: date(restStart), restEnd: date(restEnd), ring: ring)
+    }
+}
+
+struct ReminderMessage: Decodable {
+    let items: [Reminder]
 }
 
 /// Podaje pliki z folderu z treścią pod adresem passa://app/.

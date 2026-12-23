@@ -2,6 +2,7 @@
 import { addDays, diffDays, fmt } from './dates.js';
 import * as L from './logic.js';
 import { isNative } from './native.js';
+import { REMIND } from './packs.js';
 import { DAY_SHORT, SLOT_NAME, check, esc, icon, radio } from './ui.js';
 
 const LEADS = [[0, 'Bez zapasu'], [1, '1 dzień'], [2, '2 dni'], [3, '3 dni'], [5, '5 dni'], [7, 'Tydzień'], [14, '2 tygodnie']];
@@ -123,11 +124,16 @@ export function readForm(form, { today }) {
 
 export function settingsForm(db, connected) {
   const { dayEnd, lock } = db.settings;
+  const remind = { ...REMIND, ...db.settings.remind };
   return `<label class="field"><span>Dzień kończy się o</span>
       <select id="day-end">${[0, 1, 2, 3, 4, 5].map((h) => `<option value="${h}" ${h === dayEnd ? 'selected' : ''}>${h === 0 ? 'północy' : `${h}:00 w nocy`}</option>`).join('')}</select></label>
     <p class="note">Mycie zębów o 0:30 zaliczy się jeszcze do poprzedniego dnia.</p>
-    <label class="switch"><input type="checkbox" id="lock-setting" ${lock ? 'checked' : ''}><span>Przerwa między seriami na ekranie blokady<small>Korzysta z odtwarzacza, więc zatrzymuje muzykę z innych aplikacji.</small></span></label>
-    ${isNative() ? `<h3>Zdrowie</h3><p class="note">Kroki i sen wpisują się same. Sen wpisany ręcznie zostaje.</p><div class="actions"><button class="btn" data-act="health">${db.settings.health ? 'Odśwież teraz' : 'Połącz ze Zdrowiem'}</button></div>` : ''}
+    <label class="switch"><input type="checkbox" id="lock-setting" ${lock ? 'checked' : ''}><span>Przerwa między seriami na ekranie blokady<small>${isNative() ? 'Okienko z odliczaniem i przyciskiem „Zrobione”.' : 'Korzysta z odtwarzacza, więc zatrzymuje muzykę z innych aplikacji.'}</small></span></label>
+    ${isNative() ? `<label class="switch"><input type="checkbox" data-change="ring" ${db.settings.ring !== false ? 'checked' : ''}><span>Dzwonek na koniec przerwy<small>Słychać go także przy wyciszonym telefonie i razem z muzyką.</small></span></label>
+    <h3>Powiadomienia</h3>
+    <label class="switch"><input type="checkbox" data-change="remind-on" ${remind.on ? 'checked' : ''}><span>Popędzaj mnie<small>Rano o tym, co odpuszczasz, wieczorem o tym, co jeszcze czeka. Także o planach i wizytach.</small></span></label>
+    <div class="pair"><label class="field"><span>Rano</span><input type="time" data-change="remind-rano" value="${remind.rano}"></label><label class="field"><span>Wieczorem</span><input type="time" data-change="remind-wieczor" value="${remind.wieczor}"></label></div>
+    <h3>Zdrowie</h3><p class="note">Kroki i sen wpisują się same. Sen wpisany ręcznie zostaje.</p><div class="actions"><button class="btn" data-act="health">${db.settings.health ? 'Odśwież teraz' : 'Połącz ze Zdrowiem'}</button><button class="btn" data-act="tests">Sprawdź funkcje telefonu</button></div>` : ''}
     <h3>Cele i Gemini</h3>
     <div class="actions"><button class="btn" data-act="goals">Cele kalorii i makro</button>${connected
       ? '<button class="btn danger" data-act="c-forget">Usuń klucz Gemini</button>'

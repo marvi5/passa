@@ -51,7 +51,7 @@ jobs:
           expect "$APP" PassaUpdateURL "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
           expect "$EXT" CFBundleIdentifier pl.passa.app.widget
           expect "$EXT" NSExtension:NSExtensionPointIdentifier com.apple.widgetkit-extension
-          test -s "$APP/web/index.html" && test -s "$APP/web/wersja.json"
+          test -s "$APP/dzwonek.wav" && test -s "$APP/web/index.html" && test -s "$APP/web/wersja.json"
           mkdir Payload && cp -R "$APP" Payload/ && zip -qry Passa.ipa Payload
           # Drugi plik prosi o dostęp do Zdrowia. Osobno, bo na darmowym koncie może się nie zainstalować.
           codesign --force --sign - Payload/Passa.app/PlugIns/PassaWidget.appex
@@ -106,14 +106,14 @@ jobs:
         run: |
           mkdir -p shots
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Passa.app
-          xcrun simctl launch "$UDID" pl.passa.app --autostart
+          xcrun simctl launch "$UDID" pl.passa.app --tests --autostart
           sleep 6
           xcrun simctl io "$UDID" screenshot shots/1-start.png
           xcrun simctl launch "$UDID" com.apple.Preferences
           sleep 5
           xcrun simctl io "$UDID" screenshot shots/2-licznik.png
           xcrun simctl terminate "$UDID" pl.passa.app
-          xcrun simctl launch "$UDID" pl.passa.app --passa
+          xcrun simctl launch "$UDID" pl.passa.app
           sleep 8
           xcrun simctl io "$UDID" screenshot shots/3-passa.png
       - uses: actions/upload-artifact@v7

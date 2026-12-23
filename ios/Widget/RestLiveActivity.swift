@@ -32,7 +32,7 @@ struct RestLiveActivity: Widget {
                         .frame(maxWidth: 80)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    DoneButton(green: Self.green)
+                    if !context.state.finished { DoneButton(green: Self.green) }
                 }
             } compactLeading: {
                 Image(systemName: "dumbbell.fill").foregroundStyle(Self.green)
@@ -47,7 +47,12 @@ struct RestLiveActivity: Widget {
 }
 
 private func setText(_ state: RestAttributes.ContentState) -> String {
-    "Seria \(state.setNumber) z \(state.setCount) · \(state.goal)"
+    state.finished ? "Zapisz trening w Passie" : "Seria \(state.setNumber) z \(state.setCount) · \(state.goal)"
+}
+
+private func label(_ state: RestAttributes.ContentState, restOver: Bool) -> String {
+    if state.finished { return "Wszystkie serie zrobione" }
+    return state.restEnd == nil || restOver ? "Czas na serię" : "Przerwa, dalej"
 }
 
 private struct LockScreenCard: View {
@@ -59,7 +64,7 @@ private struct LockScreenCard: View {
         VStack(spacing: 12) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(restOver ? "Czas na serię" : "Przerwa, dalej")
+                    Text(label(state, restOver: restOver))
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.65))
                     Text(state.exercise).font(.headline).lineLimit(1)
@@ -70,7 +75,7 @@ private struct LockScreenCard: View {
                     .font(.system(size: 40, weight: .bold, design: .rounded))
                     .frame(maxWidth: 120)
             }
-            DoneButton(green: green)
+            if !state.finished { DoneButton(green: green) }
         }
         .foregroundStyle(.white)
         .padding(16)
@@ -83,10 +88,10 @@ private struct Countdown: View {
 
     var body: some View {
         Group {
-            if restOver {
-                Text("Już")
+            if !restOver, let start = state.restStart, let end = state.restEnd, start < end {
+                Text(timerInterval: start...end, countsDown: true)
             } else {
-                Text(timerInterval: state.restStart...state.restEnd, countsDown: true)
+                Image(systemName: state.finished ? "checkmark" : "dumbbell.fill")
             }
         }
         .monospacedDigit()

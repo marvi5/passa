@@ -5,7 +5,7 @@ import { attendance, lightReason, syncTrainingDays, tickTraining, trainingHabit,
 import { PLAN_PROMPT, PLAN_SCHEMA, cleanDays, nameExercise, syncLive } from './coach.js';
 import * as ai from './ai.js';
 import * as lock from './lock.js';
-import { vibrate } from './native.js';
+import * as phone from './native.js';
 import { DAY_SHORT, cap, check, clock, dec, esc, field, header, icon, nf, numField, plural, radio, section } from './ui.js';
 
 const reps = (e) => `${e.min === e.max ? e.max : `${e.min}–${e.max}`} ${e.kind === 'sek' ? 's' : 'powt.'}`;
@@ -110,19 +110,54 @@ export function trainingFeature(ctx) {
       ? { title: `Przerwa. Dalej: ${ex.name}`, sub: what, big, small: 'po przerwie' }
       : { title: ex.name, sub: `${what} · dalej = zrobione`, big, small: `seria ${done.length + 1} z ${ex.sets}` };
   }
+  function syncPhone() {
+    const l = live();
+    if (!l || !db().settings.lock) return phone.endWorkout();
+    const { w, r } = ensureDraft();
+    const sets = T.remaining(l, db().sessions, { w, r }).map((s) => ({
+      exercise: s.ex.name, number: s.number, count: s.ex.sets, rest: s.ex.rest,
+      goal: amount(s.w, s.r, s.ex.kind) + (s.ex.fail && s.number >= s.ex.sets ? ', do upadku' : ''),
+    }));
+    return phone.showWorkout({
+      id: String(l.start), title: l.name, seen: l.phone || 0, ring: db().settings.ring !== false, sets,
+      restStart: l.restUntil ? l.restUntil - l.restTotal * 1000 : null, restEnd: l.restUntil,
+    });
+  }
+
+  /** Dopisuje serie zaliczone przyciskiem z ekranu blokady. */
+  function fromPhone({ id, pressed }) {
+    const l = live();
+    if (!l || String(l.start) !== id || !Array.isArray(pressed) || pressed.length <= (l.phone || 0)) return;
+    ctx.commit(() => {
+      for (const at of pressed.slice(l.phone || 0)) {
+        if (!Number.isFinite(at) || T.finished(l)) break;
+        const { w, r } = ensureDraft();
+        T.completeSet(l, { w, r }, at);
+      }
+      l.phone = pressed.length;
+      if (l.restUntil && l.restUntil <= Date.now()) l.restUntil = null;
+    });
+    draw();
+    syncPhone();
+  }
+
   function syncLock() {
+    if (phone.isNative()) {
+      syncPhone();
+      return;
+    }
     if (!lock.active() || !live() || T.finished(live())) return;
     if (live().restUntil) lock.rest(live().restUntil, lockInfo());
     else lock.work(lockInfo());
   }
 
   function arm() {
-    if (db().settings.lock) {
+    if (phone.isNative()) syncPhone();
+    else if (db().settings.lock) {
       lock.start({
         next: () => (live()?.restUntil ? endRest(true) : finishSet()),
         back: undo,
         restEnd() {
-          if (live()?.restUntil) vibrate('alarm');
           endRest(false);
         },
         blocked: () => ctx.toast('Telefon nie pozwolił włączyć odtwarzacza. Licznik działa na ekranie.'),
@@ -156,9 +191,9 @@ export function trainingFeature(ctx) {
     if (el) el.textContent = clock(Math.floor((now - l.start) / 1000));
     if (!l.restUntil) return;
     // Przy włączonym odtwarzaczu koniec przerwy ogłasza dźwięk; zegar jest tylko zabezpieczeniem.
-    if (now >= l.restUntil + (lock.active() ? 700 : 0)) {
-      if (!lock.active()) lock.beep();
-      vibrate('alarm');
+    // W apce natywnej dzwoni i wibruje telefon.
+    if (now >= l.restUntil + (lock.active() || phone.isNative() ? 700 : 0)) {
+      if (!lock.active() && !phone.isNative()) lock.beep();
       endRest(false);
       return;
     }
@@ -174,9 +209,9 @@ export function trainingFeature(ctx) {
     if (!l || T.finished(l)) return;
     const { w, r } = ensureDraft();
     ctx.commit(() => T.completeSet(l, { w, r }, Date.now()));
-    vibrate('done');
+    phone.vibrate('done');
     if (T.finished(l)) lock.stop();
-    else syncLock();
+    if (phone.isNative() || !T.finished(l)) syncLock();
   }
   function endRest() {
     const l = live();
@@ -230,7 +265,7 @@ export function trainingFeature(ctx) {
       ${body}
       <div class="actions">${T.doneCount(l) ? '<button class="btn" data-act="p-undo">Popraw serię</button>' : ''}${all ? '' : `<button class="btn" data-act="w-ex" data-id="${ex.id}">Zmień ćwiczenie</button>`}</div>
       <ul class="all">${list}</ul>
-      <label class="switch"><input type="checkbox" data-change="p-lock" ${db().settings.lock ? 'checked' : ''}><span>Przerwa na ekranie blokady<small>Działa przez odtwarzacz, więc zatrzyma muzykę z innych aplikacji. Przycisk „następny” to „zrobione”.</small></span></label></div>`;
+      <label class="switch"><input type="checkbox" data-change="p-lock" ${db().settings.lock ? 'checked' : ''}><span>Przerwa na ekranie blokady<small>${phone.isNative() ? 'Okienko z odliczaniem i przyciskiem „Zrobione”. Muzyka gra dalej.' : 'Działa przez odtwarzacz, więc zatrzyma muzykę z innych aplikacji. Przycisk „następny” to „zrobione”.'}</small></span></label></div>`;
     player.scrollTop = top;
     tick();
   }
@@ -238,6 +273,7 @@ export function trainingFeature(ctx) {
   function finish() {
     const l = live();
     lock.stop();
+    phone.endWorkout();
     clearInterval(timer);
     lock.keepAwake(false);
     if (player.open) player.close();
@@ -330,7 +366,16 @@ export function trainingFeature(ctx) {
     screen,
     refresh: draw,
     close: closePlayer,
-    onVisible: () => player.open && (lock.keepAwake(true), tick()),
+    onVisible() {
+      if (live()) phone.askNews();
+      if (player.open) {
+        lock.keepAwake(true);
+        tick();
+      }
+    },
+    fromPhone,
+    /** Po zmianie planu przez trenera okienko ma pokazać nowe ćwiczenie. */
+    sync: () => live() && syncLock(),
     actions: {
       'w-year'(el) {
         ui.year = String(Number(ui.year || ctx.today.slice(0, 4)) + Number(el.dataset.n));

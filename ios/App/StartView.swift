@@ -4,14 +4,12 @@ import UIKit
 import UserNotifications
 
 struct StartView: View {
-    @AppStorage(Workout.doneKey) private var done = 0
-    @AppStorage(Workout.lockScreenKey) private var fromLockScreen = 0
+    @State private var pressed = 0
+    @State private var running = false
     @State private var restMessage = ""
     @State private var pushMessage = ""
     @State private var healthMessage = ""
-    @State private var passaOpen = false
     @StateObject private var content = ContentStore.shared
-    @Environment(\.scenePhase) private var phase
 
     private let green = Color(red: 0.04, green: 0.5, blue: 0.33)
 
@@ -19,22 +17,23 @@ struct StartView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Passa").font(.largeTitle.bold())
-                    Text("Wersja próbna. Sprawdź po kolei te cztery rzeczy.")
+                    Text("Funkcje telefonu").font(.largeTitle.bold())
+                    Text("Tu sprawdzisz, czy wszystko działa na tym iPhonie.")
                         .foregroundStyle(.secondary)
                 }
 
                 step(
-                    "1. Ekran blokady",
-                    "Stuknij, zablokuj telefon i poczekaj na okienko. Naciśnij w nim „Zrobione”, licznik ma ruszyć od nowa."
+                    "1. Ekran blokady i dzwonek",
+                    "Stuknij i zablokuj telefon. Po 20 sekundach ma zagrać dzwonek, także przy wyciszeniu i ze Spotify."
                 ) {
-                    button("Zacznij przerwę 30 s") { await startRest() }
+                    button("Zacznij przerwę 20 s") { await startRest() }
                     message(restMessage)
-                    result(fromLockScreen > 0, "Serie zaliczone z okienka: \(fromLockScreen)")
-                    if done > 0 {
-                        Button("Zakończ test") { Task { await Workout.finish() } }
-                            .frame(minHeight: 44)
+                    result(pressed > 0, "Serie zaliczone z okienka: \(pressed)")
+                    HStack(spacing: 24) {
+                        Button("Posłuchaj dzwonka") { RestBell.shared.preview() }
+                        if running { Button("Zakończ test") { Task { await endTest() } } }
                     }
+                    .frame(minHeight: 44)
                 }
 
                 step(
@@ -45,11 +44,7 @@ struct StartView: View {
                     message(pushMessage)
                 }
 
-                step(
-                    "3. Cała Passa i aktualizacje",
-                    "Nowe wersje pobierają się same i włączają przy następnym otwarciu apki."
-                ) {
-                    button("Otwórz Passę") { passaOpen = true }
+                step("3. Aktualizacje", "Nowe wersje pobierają się same i włączają przy następnym otwarciu apki.") {
                     Text("Wersja z \(content.versionText)").font(.subheadline)
                     message(content.status)
                     Button("Sprawdź aktualizację") { Task { await content.check() } }
@@ -72,21 +67,22 @@ struct StartView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task {
+            refresh()
             // Tryb dla symulatora w chmurze: od razu pokazuje okienko, żeby dało się zrobić zrzut.
             if CommandLine.arguments.contains("--autostart") { await startRest(askFirst: false) }
-            if CommandLine.arguments.contains("--passa") { passaOpen = true }
-            await content.check()
         }
-        .sheet(isPresented: $passaOpen) {
-            PassaWebView(store: content)
-                .ignoresSafeArea(edges: .bottom)
-                .presentationDragIndicator(.visible)
-        }
-        .onChange(of: phase) { _, now in
-            guard now == .active, !passaOpen else { return }
-            content.activate()
-            Task { await content.check() }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .workoutChanged)) { _ in refresh() }
+    }
+
+    private func refresh() {
+        let state = Workout.state
+        running = state?.id == "test"
+        if running { pressed = state?.pressed.count ?? 0 }
+    }
+
+    private func endTest() async {
+        await Workout.end()
+        restMessage = ""
     }
 
     private func startRest(askFirst: Bool = true) async {
@@ -95,12 +91,18 @@ struct StartView: View {
             return
         }
         if askFirst { _ = await askForNotifications() }
-        do {
-            try await Workout.start()
-            restMessage = "Licznik działa. Zablokuj teraz telefon."
-        } catch {
-            restMessage = "Nie udało się: \(error.localizedDescription) (\(String(describing: error)))"
+        if let real = Workout.state, real.id != "test" {
+            restMessage = "Trwa prawdziwy trening. Test zrób po jego zakończeniu."
+            return
         }
+        await Workout.end()
+        pressed = 0
+        let sets = (1...4).map { PlannedSet(exercise: "Próbne ćwiczenie", number: $0, count: 4, goal: "20 kg × 10", rest: 20) }
+        let now = Date()
+        await Workout.apply(
+            WorkoutState(id: "test", title: "Test", sets: sets, restStart: now, restEnd: now.addingTimeInterval(20), ring: true), seen: 0
+        )
+        restMessage = "Licznik działa. Zablokuj teraz telefon."
     }
 
     private func sendPush() async {

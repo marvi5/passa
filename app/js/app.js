@@ -10,6 +10,7 @@ import { lifeFeature } from './life-view.js';
 import { AiError, ready } from './ai.js';
 import { applyHealth } from './day.js';
 import * as native from './native.js';
+import { REMIND, reminders } from './packs.js';
 import { esc, icon } from './ui.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -40,6 +41,7 @@ const ctx = {
     scrollTo(0, 0);
   },
   askCoach: (text, now) => coach.open(text, now),
+  syncWorkout: () => training.sync(),
   needKey() {
     openSheet({ type: 'info' }, 'Potrzebny klucz Gemini', `<p class="lead">Zdjęcia, wpisy tekstem i trener działają przez Gemini. Dodaj darmowy klucz, zajmie to minutę.</p><button class="btn primary big" data-act="tab" data-tab="trener">Pokaż, jak to zrobić</button>`);
   },
@@ -150,6 +152,7 @@ function toast(text, undo, ms = 6000) {
       if (!store.restore(undo)) return toast('Nie udało się zapisać danych w telefonie.');
       render();
       training.refresh();
+      training.sync();
     };
     toastBox.append(b);
   }
@@ -167,6 +170,7 @@ function commit(change, message) {
   render();
   if (sheet.open && open?.type === 'habit') drawSheet();
   training.refresh();
+  planReminders();
   if (!saved) toast('Nie udało się zapisać danych w telefonie.');
   else if (message) toast(message, before);
 }
@@ -257,6 +261,7 @@ async function importData(file) {
 
 let askedHealth = false; // true, gdy ktoś stuknął przycisk i czeka na odpowiedź
 native.listen((message) => {
+  if (message?.type === 'sets') training.fromPhone(message);
   if (message?.type !== 'health') return;
   const asked = askedHealth;
   askedHealth = false;
@@ -278,6 +283,15 @@ native.listen((message) => {
   toast(any ? `Zdrowie połączone. Zaktualizowane dni: ${changed}.` : 'Zdrowie nie podało danych. Sprawdź zgodę w Ustawieniach telefonu.');
 });
 const refreshHealth = () => store.db.settings.health && native.askHealth();
+
+/* ---------- Powiadomienia (tylko w apce na iPhone'a) ---------- */
+
+let remindTimer;
+function planReminders(delay = 1500) {
+  if (!native.isNative()) return;
+  clearTimeout(remindTimer);
+  remindTimer = setTimeout(() => native.setReminders(reminders(store.db, today, Date.now())), delay);
+}
 
 /* ---------- Akcje ---------- */
 
@@ -413,13 +427,23 @@ const actions = {
     input.value = Math.min(365, Math.max(2, (Number(input.value) || 2) + Number(el.dataset.n)));
   },
   export: exportData,
+  tests() {
+    closeSheet();
+    native.openTests();
+  },
   health() {
     askedHealth = true;
     native.askHealth();
   },
 };
 for (const f of features) Object.assign(actions, f.actions);
-const changes = Object.assign({}, ...features.map((f) => f.changes));
+const remind = (change) => commit(() => (store.db.settings.remind = { ...REMIND, ...store.db.settings.remind, ...change }));
+const changes = Object.assign({
+  ring: (el) => commit(() => (store.db.settings.ring = el.checked)),
+  'remind-on': (el) => remind({ on: el.checked }),
+  'remind-rano': (el) => el.value && remind({ rano: el.value }),
+  'remind-wieczor': (el) => el.value && remind({ wieczor: el.value }),
+}, ...features.map((f) => f.changes));
 const inputs = Object.assign({}, ...features.map((f) => f.inputs || {}));
 const submits = Object.assign({ 'item-form': saveItem }, ...features.map((f) => f.submits));
 
@@ -490,7 +514,10 @@ function refreshDay() {
   render({ centerStrip: true });
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+  if (document.hidden) {
+    planReminders(0);
+    return;
+  }
   refreshDay();
   refreshHealth();
   training.onVisible();
@@ -524,3 +551,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http') && loca
 // Apka natywna czeka na ten znak. Jeśli nowa wersja go nie wyśle, wróci do poprzedniej.
 native.ready();
 refreshHealth();
+planReminders();
+if (store.db.live) native.askNews();
+else native.endWorkout();

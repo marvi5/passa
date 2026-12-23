@@ -70,6 +70,18 @@ test('trening na żywo: serie, przerwy, cofanie, koniec', () => {
   assert.equal(T.volume(s.sets), 80 * 19 + 480);
 });
 
+test('kolejka serii dla ekranu blokady', () => {
+  const live = T.startLive({ id: 'd', name: 'x', exercises: [ex({ sets: 2 }), ex({ id: 'b', name: 'Wiosło', sets: 1, weight: 60 })] }, { now: 0 });
+  T.completeSet(live, { w: 80, r: 10 }, 1);
+  const before = JSON.stringify(live);
+  const list = T.remaining(live, [], { w: 77.5, r: 9 });
+  assert.deepEqual(list.map((s) => [s.ex.name, s.number, s.w, s.r]), [['Wyciskanie', 2, 77.5, 9], ['Wiosło', 1, 60, 10]]);
+  assert.equal(JSON.stringify(live), before);
+  T.completeSet(live, { w: 80, r: 10 }, 2);
+  T.completeSet(live, { w: 60, r: 10 }, 3);
+  assert.deepEqual(T.remaining(live, []), []);
+});
+
 test('pominięte ćwiczenie wraca na koniec', () => {
   const live = T.startLive({ id: 'd', name: 'x', exercises: [ex({ sets: 1 }), ex({ id: 'b', sets: 1 })] }, { now: 0 });
   live.cur = 1;
