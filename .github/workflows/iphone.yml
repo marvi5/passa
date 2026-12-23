@@ -26,8 +26,11 @@ jobs:
       - name: Projekt Xcode
         run: |
           node tools/build.mjs ios/web
-          brew install xcodegen
-          cd ios && xcodegen generate
+          # Gotowy program zamiast Homebrew, który na Macach z Intelem buduje go od zera.
+          curl -sSLo xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Budowanie
         shell: bash
         working-directory: ios
@@ -38,6 +41,12 @@ jobs:
             MARKETING_VERSION="$WERSJA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             PASSA_UPDATE_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" \
             | tee budowanie.log | grep -E "error:|warning:|BUILD"
+      - name: Powód błędu
+        if: failure()
+        shell: bash
+        working-directory: ios
+        run: |
+          grep -hE "error:" budowanie.log | sort -u | head -9 | cut -c1-400 | while IFS= read -r line; do echo "::error::$line"; done
       - name: Plik .ipa
         shell: bash
         working-directory: ios
@@ -74,8 +83,11 @@ jobs:
       - name: Projekt Xcode
         run: |
           node tools/build.mjs ios/web
-          brew install xcodegen
-          cd ios && xcodegen generate
+          # Gotowy program zamiast Homebrew, który na Macach z Intelem buduje go od zera.
+          curl -sSLo xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Symulator
         shell: bash
         run: |
@@ -93,6 +105,13 @@ jobs:
           xcodebuild test -project Passa.xcodeproj -scheme Passa -destination "id=$UDID" \
             -derivedDataPath build CODE_SIGN_IDENTITY=- \
             | tee testy.log | grep -E "error:|Test Case.*(passed|failed)|TEST"
+      - name: Powód błędu
+        if: failure()
+        shell: bash
+        working-directory: ios
+        # Adnotacje widać bez logowania, a pełnego logu nie.
+        run: |
+          grep -hE "error:|Test Case.*failed|Fatal error|crashed|Failed to" testy.log | sort -u | head -9 | cut -c1-400 | while IFS= read -r line; do echo "::error::$line"; done
       # Zrzuty na podgląd: licznik w Dynamic Island i cała Passa. Błąd tutaj nie blokuje wydania.
       - name: Zrzuty ekranu
         continue-on-error: true

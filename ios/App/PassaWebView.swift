@@ -15,6 +15,10 @@ struct PassaWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(ContentFiles(root: store.root), forURLScheme: "passa")
         config.userContentController.add(context.coordinator, name: "passa")
+        // Lista funkcji tej wersji apki, bo ekrany aktualizują się częściej niż ona sama.
+        config.userContentController.addUserScript(
+            WKUserScript(source: "window.passaCan = ['clipboard'];", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: config)
@@ -69,6 +73,9 @@ struct PassaWebView: UIViewRepresentable {
                 guard let new: ReminderMessage = decode(body) else { return }
                 Task { await Reminders.replace(with: new.items) }
             case "tests": openTests()
+            case "copy": UIPasteboard.general.string = body["text"] as? String ?? ""
+            // iPhone sam pyta o zgodę na wklejenie; można ją dać na stałe w Ustawieniach.
+            case "paste": send(["type": "paste", "text": UIPasteboard.general.string ?? ""])
             default: break
             }
         }
