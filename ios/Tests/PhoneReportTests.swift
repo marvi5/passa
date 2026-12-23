@@ -45,7 +45,8 @@ final class PhoneReportTests: XCTestCase {
         let now = date(26, 15, 0, month: 10) // 25 października 2026 doba ma 25 godzin
         let days = StepCounter.ranges(days: 3, now: now, calendar: calendar)
         XCTAssertEqual(days.map { PhoneReport.dayKey($0.start, calendar) }, ["2026-10-26", "2026-10-25", "2026-10-24"])
-        XCTAssertEqual(days.map(\.duration), [15 * 3600, 25 * 3600, 24 * 3600])
+        let hours: [Double] = [15, 25, 24]
+        XCTAssertEqual(days.map { $0.duration / 3600 }, hours)
     }
 
     func testReportMatchesWhatPassaReads() throws {
