@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Passa na telefonie</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/telefon/telefon.css">
+</head>
+<body>
+<div class="stage"><div class="phone" id="phone">
+  <div class="screen" id="screen">
+    <div class="status"><b data-clock></b><span class="notch"></span><span class="right"><svg viewBox="0 0 18 12"><path d="M1 8h2v3H1zM5 6h2v5H5zM9 3.5h2v7.5H9zM13 1h2v10h-2z"/></svg><svg viewBox="0 0 26 12"><rect x=".6" y=".6" width="21.8" height="10.8" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.3" y="2.3" width="14" height="7.4" rx="1.5"/><path d="M24 4v4c1-.3 1.5-1 1.5-2S25 4.3 24 4z"/></svg></span></div>
+    <iframe id="app" title="Passa"></iframe>
+    <div class="home"><i></i></div>
+    <div id="pick" hidden><i></i></div>
+    <div id="banner" hidden></div>
+    <div id="lock" hidden>
+      <p data-date></p><time data-clock></time>
+      <div id="activity" hidden></div>
+      <div id="alerts"></div>
+      <button id="unlock">Stuknij, żeby odblokować</button>
+    </div>
+  </div>
+</div></div>
+<aside>
+  <h1>Passa na telefonie</h1>
+  <p class="soft">Klikaj w telefon myszką jak palcem. Przewijasz kółkiem.</p>
+  <button id="mark" class="big">Zaznacz, co poprawić</button>
+  <form id="note" hidden><p id="what"></p><textarea rows="3" placeholder="Co zmienić? Np. większe, inny kolor, usuń" required></textarea><div><button class="big" type="submit">Zapisz uwagę</button><button type="button" id="note-cancel">Anuluj</button></div></form>
+  <section><h2>Uwagi <span id="count"></span></h2><ol id="notes"></ol></section>
+  <section><h2>Funkcje telefonu</h2><div class="row">
+    <button id="do-lock">Zablokuj ekran</button><button id="do-nudge">Pokaż popędzanie</button><button id="theme">Jasny wygląd</button><button id="reload">Odśwież</button></div>
+    <p class="soft" id="plan"></p></section>
+</aside>
+<script type="module" src="/telefon/telefon.js"></script>
+</body>
+</html>

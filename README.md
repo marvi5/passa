@@ -11,7 +11,7 @@ Obie aktualizują się same po każdej publikacji. Dane zostają w telefonie i s
 
 ## Gemini
 
-Zdjęcia posiłków, wpisy tekstem, odczyt etykiet, plan ze zrzutów i trener korzystają z Gemini. Klucz z https://aistudio.google.com/apikey wkleja się w zakładce Trener. Zostaje w telefonie i nie trafia do kopii zapasowej. Do Google idą wtedy zdjęcia, wpisy i dane potrzebne trenerowi. Nie wpisuj klucza do kodu.
+Trener, posiłki, etykiety i plan ze zrzutów domyślnie korzystają ze zwykłej aplikacji Gemini, ChatGPT albo Claude: Passa kopiuje pytanie, a z wklejonej odpowiedzi wprowadza zmiany. Bez klucza i bez limitów API. Można też włączyć API Gemini. Klucz z https://aistudio.google.com/apikey wkleja się w zakładce Trener. Zostaje w telefonie i nie trafia do kopii zapasowej. Do Google idą wtedy zdjęcia, wpisy i dane potrzebne trenerowi. Nie wpisuj klucza do kodu.
 
 ## Zasady
 
@@ -26,6 +26,7 @@ Zdjęcia posiłków, wpisy tekstem, odczyt etykiet, plan ze zrzutów i trener ko
 Wymaga tylko Node.js, bez instalowania paczek.
 
 - `npm start` – podgląd pod http://localhost:5173
+- http://localhost:5173/telefon – Passa w ramce iPhone'a: ekran blokady, dzwonek, powiadomienia i uwagi do wyglądu (zapisują się w `prywatne/uwagi.json`)
 - `npm test` – testy logiki
 
 - `npm run build` – gotowa wersja w `dist/` z numerem i sumami kontrolnymi
