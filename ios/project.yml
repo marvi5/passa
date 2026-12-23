@@ -38,6 +38,7 @@ targets:
         LSRequiresIPhoneOS: true
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: Do zdjęć posiłków i skanowania kodów kreskowych.
+        NSHealthShareUsageDescription: Do kroków i snu na ekranie Dziś.
         PassaUpdateURL: $(PASSA_UPDATE_URL)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

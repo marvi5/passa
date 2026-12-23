@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as C from '../app/js/coach.js';
 import { compact, isValid, upgrade } from '../app/js/store.js';
 import { pickModels, readAnswer } from '../app/js/ai.js';
-import { attendance, targetsOn, tickTraining, yearStats } from '../app/js/day.js';
+import { applyHealth, attendance, targetsOn, tickTraining, yearStats } from '../app/js/day.js';
 import { startLive } from '../app/js/training.js';
 
 const T = '2026-12-23';
@@ -129,6 +129,28 @@ test('trener: jedzenie, sen, waga, cele, plan, nawyk', () => {
 test('historia rozmowy zaczyna się od użytkownika i jest na zmianę', () => {
   const h = C.history([{ role: 'model', text: 'a' }, { role: 'user', text: 'b' }, { role: 'user', text: 'c' }, { role: 'model', text: 'd', did: ['x'] }, { role: 'user', text: 'e' }]);
   assert.deepEqual(h, [{ role: 'user', text: 'b\nc' }, { role: 'model', text: 'd\n[Wykonane: x]' }, { role: 'user', text: 'e' }]);
+});
+
+test('Zdrowie: kroki i sen, bez nadpisywania ręcznych godzin', () => {
+  const db = base();
+  db.sleep = { '2026-12-22': { from: '01:00', to: '08:00' } };
+  const report = { steps: { [T]: 8421, 'x': 5, '2026-12-22': -3 }, sleep: { [T]: { from: '23:40', to: '07:10' }, '2026-12-22': { from: '00:00', to: '09:00' }, '2026-12-21': { from: '<b>', to: '07:00' } } };
+  assert.equal(applyHealth(db, report), 2);
+  assert.deepEqual(db.steps, { [T]: 8421 });
+  assert.equal(db.sleep['2026-12-22'].from, '01:00');
+  assert.equal(db.sleep[T].src, 'zdrowie');
+  assert.equal(applyHealth(db, report), 0);
+  assert.equal(applyHealth(db, { sleep: { [T]: { from: '23:50', to: '07:10' } } }), 1);
+  assert.equal(applyHealth(db, undefined), 0);
+  assert.equal(isValid(db), true);
+  assert.match(C.context(db, T, '20:00'), /Kroki dziś: 8421/);
+});
+
+test('dane sprzed dodania kroków nadal się wczytują', () => {
+  const old = base();
+  delete old.steps;
+  assert.equal(isValid(old), false);
+  assert.equal(isValid(upgrade(old)), true);
 });
 
 test('kontekst dla pustych danych się buduje', () => {

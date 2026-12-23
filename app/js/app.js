@@ -8,6 +8,8 @@ import { foodFeature } from './food-view.js';
 import { coachFeature } from './coach-view.js';
 import { lifeFeature } from './life-view.js';
 import { AiError, ready } from './ai.js';
+import { applyHealth } from './day.js';
+import * as native from './native.js';
 import { esc, icon } from './ui.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -251,6 +253,32 @@ async function importData(file) {
   }, 'Wczytano dane z pliku.');
 }
 
+/* ---------- Zdrowie (tylko w apce na iPhone'a) ---------- */
+
+let askedHealth = false; // true, gdy ktoś stuknął przycisk i czeka na odpowiedź
+native.listen((message) => {
+  if (message?.type !== 'health') return;
+  const asked = askedHealth;
+  askedHealth = false;
+  if (message.error) {
+    if (asked) {
+      closeSheet();
+      toast(`Zdrowie: ${message.error}`);
+    }
+    return;
+  }
+  const { db } = store;
+  const before = JSON.stringify([db.steps, db.sleep, db.settings.health]);
+  const changed = applyHealth(db, message.report);
+  const any = Object.keys(message.report?.steps || {}).length + Object.keys(message.report?.sleep || {}).length > 0;
+  if (any) db.settings.health = true;
+  if (JSON.stringify([db.steps, db.sleep, db.settings.health]) !== before) commit(() => {});
+  if (!asked) return;
+  closeSheet();
+  toast(any ? `Zdrowie połączone. Zaktualizowane dni: ${changed}.` : 'Zdrowie nie podało danych. Sprawdź zgodę w Ustawieniach telefonu.');
+});
+const refreshHealth = () => store.db.settings.health && native.askHealth();
+
 /* ---------- Akcje ---------- */
 
 const actions = {
@@ -287,7 +315,10 @@ const actions = {
   tick(el) {
     const { id, slot } = el.dataset;
     const h = store.habitById(id);
-    if (!h.log[ui.day]?.[slot]) ui.popped = `${id}-${slot}`;
+    if (!h.log[ui.day]?.[slot]) {
+      ui.popped = `${id}-${slot}`;
+      native.vibrate('tick');
+    }
     commit(() => store.toggleSlot(h, slot, ui.day));
   },
   'tick-all'(el) {
@@ -335,6 +366,7 @@ const actions = {
     const t = store.taskById(el.dataset.id);
     if (t.status !== 'open') return commit(() => reopenTask(t));
     ui.popped = t.id;
+    native.vibrate('done');
     commit(() => finishTask(t, ui.tab === 'dzis' ? ui.day : today), `Zrobione: ${t.title}`);
   },
   'task-move'(el) {
@@ -381,6 +413,10 @@ const actions = {
     input.value = Math.min(365, Math.max(2, (Number(input.value) || 2) + Number(el.dataset.n)));
   },
   export: exportData,
+  health() {
+    askedHealth = true;
+    native.askHealth();
+  },
 };
 for (const f of features) Object.assign(actions, f.actions);
 const changes = Object.assign({}, ...features.map((f) => f.changes));
@@ -456,6 +492,7 @@ function refreshDay() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   refreshDay();
+  refreshHealth();
   training.onVisible();
 });
 // Enter wysyła wiadomość i wpis jedzenia; Shift+Enter dodaje linię.
@@ -485,4 +522,5 @@ if (installed()) navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
 
 // Apka natywna czeka na ten znak. Jeśli nowa wersja go nie wyśle, wróci do poprzedniej.
-window.webkit?.messageHandlers?.passa?.postMessage({ type: 'ready' });
+native.ready();
+refreshHealth();

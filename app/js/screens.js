@@ -1,6 +1,7 @@
 import { addDays, diffDays, fmt, mondayOf, monthOf, relative, weekday } from './dates.js';
 import * as L from './logic.js';
 import { eatenOn, targetsOn } from './day.js';
+import { isNative } from './native.js';
 import { db } from './store.js';
 import { progress } from './training.js';
 import {
@@ -111,7 +112,7 @@ export function taskRow(t, today, day, popped) {
 export const byDate = (a, b) => (L.doOn(a) + (a.time || '')).localeCompare(L.doOn(b) + (b.time || ''));
 
 const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent);
-export const installed = () => navigator.standalone === true || !!window.webkit?.messageHandlers?.passa || matchMedia('(display-mode: standalone)').matches;
+export const installed = () => navigator.standalone === true || isNative() || matchMedia('(display-mode: standalone)').matches;
 
 const installHint = () =>
   isIos && !installed() && !db.settings.hintClosed

@@ -1,6 +1,7 @@
 // Jeden formularz na nawyk, zadanie i wizytę. Pola pokazują się zależnie od wyboru (data-when).
 import { addDays, diffDays, fmt } from './dates.js';
 import * as L from './logic.js';
+import { isNative } from './native.js';
 import { DAY_SHORT, SLOT_NAME, check, esc, icon, radio } from './ui.js';
 
 const LEADS = [[0, 'Bez zapasu'], [1, '1 dzień'], [2, '2 dni'], [3, '3 dni'], [5, '5 dni'], [7, 'Tydzień'], [14, '2 tygodnie']];
@@ -126,6 +127,7 @@ export function settingsForm(db, connected) {
       <select id="day-end">${[0, 1, 2, 3, 4, 5].map((h) => `<option value="${h}" ${h === dayEnd ? 'selected' : ''}>${h === 0 ? 'północy' : `${h}:00 w nocy`}</option>`).join('')}</select></label>
     <p class="note">Mycie zębów o 0:30 zaliczy się jeszcze do poprzedniego dnia.</p>
     <label class="switch"><input type="checkbox" id="lock-setting" ${lock ? 'checked' : ''}><span>Przerwa między seriami na ekranie blokady<small>Korzysta z odtwarzacza, więc zatrzymuje muzykę z innych aplikacji.</small></span></label>
+    ${isNative() ? `<h3>Zdrowie</h3><p class="note">Kroki i sen wpisują się same. Sen wpisany ręcznie zostaje.</p><div class="actions"><button class="btn" data-act="health">${db.settings.health ? 'Odśwież teraz' : 'Połącz ze Zdrowiem'}</button></div>` : ''}
     <h3>Cele i Gemini</h3>
     <div class="actions"><button class="btn" data-act="goals">Cele kalorii i makro</button>${connected
       ? '<button class="btn danger" data-act="c-forget">Usuń klucz Gemini</button>'

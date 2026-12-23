@@ -320,6 +320,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .today-facts b { font: 650 18px/1.2 var(--num); }
 .today-facts small { font-size: 13px; overflow-wrap: anywhere; }
 .day-tags { margin-top: 12px; }
+.steps { margin-top: 12px; }
 .tips { margin-top: 14px; display: grid; gap: 8px; font-size: 15px; line-height: 1.4; }
 .offer { display: flex; align-items: center; gap: 6px; margin-top: 14px; padding: 4px 6px 4px 16px; border-radius: 18px; background: var(--fill); }
 .offer .i { width: 20px; height: 20px; }

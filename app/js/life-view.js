@@ -26,16 +26,17 @@ export function lifeFeature(ctx) {
       ${fact('go-training', 'Trening', train, plan ? esc(plan.name) : 'brak w planie')}
       ${fact('go-food', rest && rest.kcal < 0 ? 'Ponad cel' : 'Zostało', rest ? `${Math.abs(rest.kcal)} kcal` : 'cele', rest ? (rest.p > 0 ? `${rest.p} g białka` : 'białko zrobione') : 'ustaw')}
       ${fact('sleep', 'Sen', s ? hm(sleepMin(s)) : 'wpisz', s ? `${s.from}–${s.to}` : 'od–do')}</div>`;
+    const steps = db().steps[day] ? `<p class="read steps">Kroki: <b>${db().steps[day].toLocaleString('pl-PL')}</b></p>` : '';
     const tags = db().days[day]?.tags || [];
     const chips = `<div class="chips day-tags">${tags.map((t) => `<button data-act="day-sheet" aria-pressed="true">${TAGS[t]}${t === 'spacer' ? `, ${db().days[day].walk} min` : ''}</button>`).join('')}<button data-act="day-sheet" data-key="day-sheet">${tags.length ? 'Zmień' : day === today ? 'Dziś coś inaczej?' : 'Było coś inaczej?'}</button></div>`;
-    if (day !== today) return `${facts}${chips}`;
+    if (day !== today) return `${facts}${steps}${chips}`;
 
     const n = hidden === today ? null : nudge(db(), evs, today, hour);
     const push = n ? `<aside class="nudge"><h2>${esc(n.title)}</h2><ul>${n.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${n.promise ? `<blockquote>${esc(n.promise.text)}<small>Twoje słowa, ${n.promise.when}</small></blockquote>` : ''}${n.start ? `<p>${esc(n.start)}</p>` : ''}<button class="link" data-act="nudge-hide">Zrozumiano</button></aside>` : '';
     const tips = advice(db(), today, hour);
     const packs = !db().settings.packHint && PACKS.rano.items.some((i) => !existing(db(), i))
       ? `<div class="offer"><button class="main" data-act="pack" data-id="rano"><span class="txt">Poranna rutyna<small>Gotowy zestaw: twarz, prysznic, cera, śniadanie, włosy</small></span>${icon('right')}</button><button class="round" data-act="pack-hide" aria-label="Ukryj propozycję">${icon('close')}</button></div>` : '';
-    return `${push}${facts}${chips}${tips.length ? `<ul class="tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${packs}`;
+    return `${push}${facts}${steps}${chips}${tips.length ? `<ul class="tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${packs}`;
   }
 
   /* ---------- Sen ---------- */

@@ -5,6 +5,7 @@ import { attendance, lightReason, syncTrainingDays, tickTraining, trainingHabit,
 import { PLAN_PROMPT, PLAN_SCHEMA, cleanDays, nameExercise, syncLive } from './coach.js';
 import * as ai from './ai.js';
 import * as lock from './lock.js';
+import { vibrate } from './native.js';
 import { DAY_SHORT, cap, check, clock, dec, esc, field, header, icon, nf, numField, plural, radio, section } from './ui.js';
 
 const reps = (e) => `${e.min === e.max ? e.max : `${e.min}–${e.max}`} ${e.kind === 'sek' ? 's' : 'powt.'}`;
@@ -120,7 +121,10 @@ export function trainingFeature(ctx) {
       lock.start({
         next: () => (live()?.restUntil ? endRest(true) : finishSet()),
         back: undo,
-        restEnd: () => endRest(false),
+        restEnd() {
+          if (live()?.restUntil) vibrate('alarm');
+          endRest(false);
+        },
         blocked: () => ctx.toast('Telefon nie pozwolił włączyć odtwarzacza. Licznik działa na ekranie.'),
       });
       syncLock();
@@ -154,6 +158,7 @@ export function trainingFeature(ctx) {
     // Przy włączonym odtwarzaczu koniec przerwy ogłasza dźwięk; zegar jest tylko zabezpieczeniem.
     if (now >= l.restUntil + (lock.active() ? 700 : 0)) {
       if (!lock.active()) lock.beep();
+      vibrate('alarm');
       endRest(false);
       return;
     }
@@ -169,6 +174,7 @@ export function trainingFeature(ctx) {
     if (!l || T.finished(l)) return;
     const { w, r } = ensureDraft();
     ctx.commit(() => T.completeSet(l, { w, r }, Date.now()));
+    vibrate('done');
     if (T.finished(l)) lock.stop();
     else syncLock();
   }

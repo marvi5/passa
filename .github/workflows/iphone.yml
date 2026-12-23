@@ -52,11 +52,17 @@ jobs:
           expect "$EXT" CFBundleIdentifier pl.passa.app.widget
           expect "$EXT" NSExtension:NSExtensionPointIdentifier com.apple.widgetkit-extension
           test -s "$APP/web/index.html" && test -s "$APP/web/wersja.json"
-          mkdir Payload && cp -R "$APP" Payload/ && zip -qry Passa.ipa Payload && ls -lh Passa.ipa
+          mkdir Payload && cp -R "$APP" Payload/ && zip -qry Passa.ipa Payload
+          # Drugi plik prosi o dostęp do Zdrowia. Osobno, bo na darmowym koncie może się nie zainstalować.
+          codesign --force --sign - Payload/Passa.app/PlugIns/PassaWidget.appex
+          codesign --force --sign - --entitlements Zdrowie.entitlements Payload/Passa.app
+          codesign -d --entitlements - --xml Payload/Passa.app 2>/dev/null | grep -q com.apple.developer.healthkit
+          zip -qry Passa-zdrowie.ipa Payload
+          ls -lh ./*.ipa
       - uses: actions/upload-artifact@v7
         with:
           name: ipa
-          path: ios/Passa.ipa
+          path: ios/*.ipa
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -136,5 +142,5 @@ jobs:
         run: |
           TAG="iphone-$GITHUB_RUN_NUMBER"
           node tools/altstore.mjs "$GITHUB_REPOSITORY" "$WERSJA" "$GITHUB_RUN_NUMBER" Passa.ipa "$TAG" > altstore.json
-          gh release create "$TAG" Passa.ipa altstore.json --target "$GITHUB_SHA" --latest \
-            --title "Passa $WERSJA" --notes "Apka na iPhone'a do wgrania przez AltStore."
+          gh release create "$TAG" Passa.ipa Passa-zdrowie.ipa altstore.json --target "$GITHUB_SHA" --latest \
+            --title "Passa $WERSJA" --notes "Passa.ipa: zwykła wersja. Passa-zdrowie.ipa: próbna, z krokami i snem ze Zdrowia."

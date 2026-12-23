@@ -85,6 +85,25 @@ export function sleepAvg(db, today, n = 7) {
   return { nights: list.length, avg: list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null };
 }
 
+/** Dopisuje kroki i sen ze Zdrowia. Sen wpisany ręcznie ma pierwszeństwo. Zwraca liczbę zmienionych dni. */
+export function applyHealth(db, report) {
+  const date = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const time = (t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  let changed = 0;
+  for (const [d, n] of Object.entries(report?.steps || {})) {
+    if (!date(d) || !Number.isInteger(n) || n < 0 || n > 200000 || db.steps[d] === n) continue;
+    db.steps[d] = n;
+    changed++;
+  }
+  for (const [d, s] of Object.entries(report?.sleep || {})) {
+    const old = db.sleep[d];
+    if (!date(d) || !time(s?.from) || !time(s?.to) || (old && old.src !== 'zdrowie') || (old?.from === s.from && old?.to === s.to)) continue;
+    db.sleep[d] = { from: s.from, to: s.to, src: 'zdrowie' };
+    changed++;
+  }
+  return changed;
+}
+
 /** Czy dziś ćwiczyć lżej: po nocce, krótkim śnie. Zwraca powód albo null. */
 export function lightReason(db, date) {
   if (hasTag(db, addDays(date, -1), 'nocka')) return 'po nocce';

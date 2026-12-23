@@ -14,13 +14,14 @@ const newParts = () => ({
   profile: null, targets: { mode: 'auto' }, weights: {},
   foods: {}, products: [],
   plan: [], sessions: [], live: null,
-  sleep: {}, bedAt: null, days: {},
+  sleep: {}, bedAt: null, days: {}, steps: {},
   chat: [], promise: null,
 });
 const findTraining = (habits) => habits.find((h) => /^trening/i.test(h.name) && !h.archived)?.id ?? null;
 
 /** Dane i kopie z wersji 1 dostają nowe, puste części; nic nie znika. */
 export function upgrade(d) {
+  if (isObj(d) && d.v === 2) return { ...newParts(), ...d }; // części dodane później
   if (!isObj(d) || d.v !== 1 || !isObj(d.settings) || !Array.isArray(d.habits)) return d;
   return { ...newParts(), ...d, v: 2, settings: { lock: true, trainingHabit: findTraining(d.habits), ...d.settings } };
 }
@@ -97,7 +98,7 @@ export function isValid(d) {
     byDate(d.weights, (w) => isNum(w, 20, 400)) &&
     byDate(d.foods, (l) => Array.isArray(l) && l.every(okFood)) && Array.isArray(d.products) && d.products.every(okProduct) &&
     Array.isArray(d.plan) && d.plan.every(okDay) && Array.isArray(d.sessions) && d.sessions.every(okSession) && okLive(d.live) &&
-    byDate(d.sleep, (s) => isObj(s) && isTime(s.from) && isTime(s.to)) && (d.bedAt === null || isNum(d.bedAt, 0, 1e14)) &&
+    byDate(d.steps, (n) => isNum(n, 0, 200000)) && byDate(d.sleep, (s) => isObj(s) && isTime(s.from) && isTime(s.to)) && (d.bedAt === null || isNum(d.bedAt, 0, 1e14)) &&
     byDate(d.days, (x) => isObj(x) && Array.isArray(x.tags) && x.tags.every(isStr) && isNum(x.walk ?? 0, 0, 1440)) &&
     (d.promise === null || (isObj(d.promise) && isStr(d.promise.text) && isDate(d.promise.date))) &&
     Array.isArray(d.chat) && d.chat.every((m) => isObj(m) && ['user', 'model'].includes(m.role) && isStr(m.text))

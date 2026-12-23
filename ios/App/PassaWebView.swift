@@ -41,8 +41,36 @@ struct PassaWebView: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any], body["type"] as? String == "ready" else { return }
-            store.confirmReady()
+            guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+            switch type {
+            case "ready": store.confirmReady()
+            case "vibrate": vibrate(body["kind"] as? String)
+            case "health": sendHealth(to: message.webView)
+            default: break
+            }
+        }
+
+        private func vibrate(_ kind: String?) {
+            switch kind {
+            case "done": UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case "alarm": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+
+        private func sendHealth(to web: WKWebView?) {
+            Task { @MainActor in
+                var answer: [String: Any] = ["type": "health"]
+                do {
+                    answer["report"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(await HealthReader.read()))
+                } catch {
+                    answer["error"] = error.localizedDescription
+                }
+                // Dane idą jako argument, a nie jako sklejony kod.
+                _ = try? await web?.callAsyncJavaScript(
+                    "window.passaNative?.(message)", arguments: ["message": answer], contentWorld: .page
+                )
+            }
         }
 
         /// W oknie zostaje tylko Passa. Linki do stron otwiera Safari.

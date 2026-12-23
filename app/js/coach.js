@@ -95,13 +95,14 @@ export function context(db, today, clock) {
     const f = db.foods[d];
     const s = db.sleep[d];
     const t = db.sessions.filter((x) => x.date === d).map((x) => `trening ${x.name}, ${volume(x.sets)} kg`).join(', ');
-    const bits = [f && m(sum(f)), s && `sen ${s.from}–${s.to} (${hm(sleepMin(s))})`, t, tagsText(db.days[d])].filter(Boolean);
+    const bits = [f && m(sum(f)), db.steps[d] && `${db.steps[d]} kroków`, s && `sen ${s.from}–${s.to} (${hm(sleepMin(s))})`, t, tagsText(db.days[d])].filter(Boolean);
     if (bits.length) week.push(`${d}: ${bits.join('; ')}`);
   }
   out.push(week.length ? `Ostatnie dni:\n${week.join('\n')}` : 'Ostatnie dni: brak danych.');
   const s = db.sleep[today];
   const avg = sleepAvg(db, today);
   out.push(`Sen dziś: ${s ? `${s.from}–${s.to}, ${hm(sleepMin(s))}` : 'nie wpisano'}${avg.nights ? `, średnio ${hm(avg.avg)} z ${avg.nights} nocy` : ''}.`);
+  if (db.steps[today]) out.push(`Kroki dziś: ${db.steps[today]}.`);
   out.push(`Zmiany dnia dziś: ${tagsText(db.days[today]) || 'brak'}. Wczoraj: ${tagsText(db.days[addDays(today, -1)]) || 'brak'}.`);
   const tr = trainingOn(db, today);
   const reason = lightReason(db, today);

@@ -8,6 +8,7 @@ struct StartView: View {
     @AppStorage(Workout.lockScreenKey) private var fromLockScreen = 0
     @State private var restMessage = ""
     @State private var pushMessage = ""
+    @State private var healthMessage = ""
     @State private var passaOpen = false
     @StateObject private var content = ContentStore.shared
     @Environment(\.scenePhase) private var phase
@@ -19,7 +20,7 @@ struct StartView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Passa").font(.largeTitle.bold())
-                    Text("Wersja próbna. Sprawdź po kolei te trzy rzeczy.")
+                    Text("Wersja próbna. Sprawdź po kolei te cztery rzeczy.")
                         .foregroundStyle(.secondary)
                 }
 
@@ -53,6 +54,14 @@ struct StartView: View {
                     message(content.status)
                     Button("Sprawdź aktualizację") { Task { await content.check() } }
                         .frame(minHeight: 44)
+                }
+
+                step(
+                    "4. Zdrowie",
+                    "Stuknij i zezwól na odczyt kroków i snu. Jeśli wyskoczy błąd, wyślij mi zrzut."
+                ) {
+                    button("Odczytaj kroki i sen") { await readHealth() }
+                    message(healthMessage)
                 }
 
                 Text("iOS \(UIDevice.current.systemVersion) · \(Bundle.main.bundleIdentifier ?? "?")\nGdy coś nie działa, wyślij zrzut tego ekranu.")
@@ -109,6 +118,21 @@ struct StartView: View {
             pushMessage = "Wysłane. Zamknij apkę i poczekaj."
         } catch {
             pushMessage = "Nie udało się: \(error.localizedDescription)"
+        }
+    }
+
+    private func readHealth() async {
+        do {
+            let report = try await HealthReader.read()
+            let today = HealthReader.dayKey(Date(), .current)
+            let steps = report.steps[today].map { "\($0) kroków dziś" } ?? "brak kroków z dziś"
+            let night = report.sleep[today].map { "sen \($0.from)–\($0.to)" } ?? "brak snu z tej nocy"
+            healthMessage = "Odczytane: \(steps), \(night). Dni z krokami: \(report.steps.count)."
+            if report == HealthReport() {
+                healthMessage = "Brak danych. Sprawdź zgodę: Ustawienia → Zdrowie → Dostęp do danych → Passa."
+            }
+        } catch {
+            healthMessage = "Nie udało się: \(error.localizedDescription)"
         }
     }
 
