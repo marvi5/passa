@@ -1,0 +1,37 @@
+# Publikuje ekrany Passy. Apka na iPhonie pobiera je stąd sama.
+name: Ekrany i aktualizacje
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", "tools/build.mjs", ".github/workflows/strona.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: strona
+  cancel-in-progress: false
+
+jobs:
+  publikacja:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+      - run: node tools/build.mjs dist
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,139 @@
+# Buduje apkę na Macu w chmurze i wydaje ją dla AltStore. Podpisuje ją dopiero AltStore, Twoim Apple ID.
+name: Apka na iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["ios/**", "tools/altstore.mjs", ".github/workflows/iphone.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone
+  cancel-in-progress: true
+
+env:
+  WERSJA: 0.1.${{ github.run_number }}
+
+jobs:
+  apka:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Projekt Xcode
+        run: |
+          node tools/build.mjs ios/web
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Budowanie
+        shell: bash
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Passa.xcodeproj -scheme Passa -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$WERSJA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            PASSA_UPDATE_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" \
+            | tee budowanie.log | grep -E "error:|warning:|BUILD"
+      - name: Plik .ipa
+        shell: bash
+        working-directory: ios
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Passa.app
+          EXT="$APP/PlugIns/PassaWidget.appex"
+          expect() { test "$(/usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist")" = "$3" || { echo "Zle: $2"; exit 1; }; }
+          expect "$APP" CFBundleIdentifier pl.passa.app
+          expect "$APP" CFBundleShortVersionString "$WERSJA"
+          expect "$APP" NSSupportsLiveActivities true
+          expect "$APP" PassaUpdateURL "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          expect "$EXT" CFBundleIdentifier pl.passa.app.widget
+          expect "$EXT" NSExtension:NSExtensionPointIdentifier com.apple.widgetkit-extension
+          test -s "$APP/web/index.html" && test -s "$APP/web/wersja.json"
+          mkdir Payload && cp -R "$APP" Payload/ && zip -qry Passa.ipa Payload && ls -lh Passa.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ipa
+          path: ios/Passa.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: log-budowania
+          path: ios/budowanie.log
+          if-no-files-found: ignore
+
+  testy:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Projekt Xcode
+        run: |
+          node tools/build.mjs ios/web
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Symulator
+        shell: bash
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          phones = [d for rt in json.load(sys.stdin)["devices"].items() if "iOS" in rt[0] for d in rt[1] if d["name"].startswith("iPhone")]
+          print(([d for d in phones if "Pro" in d["name"]] or phones)[-1]["udid"])')
+          xcrun simctl boot "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Testy aktualizacji
+        shell: bash
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test -project Passa.xcodeproj -scheme Passa -destination "id=$UDID" \
+            -derivedDataPath build CODE_SIGN_IDENTITY=- \
+            | tee testy.log | grep -E "error:|Test Case.*(passed|failed)|TEST"
+      # Zrzuty na podgląd: licznik w Dynamic Island i cała Passa. Błąd tutaj nie blokuje wydania.
+      - name: Zrzuty ekranu
+        continue-on-error: true
+        shell: bash
+        working-directory: ios
+        run: |
+          mkdir -p shots
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Passa.app
+          xcrun simctl launch "$UDID" pl.passa.app --autostart
+          sleep 6
+          xcrun simctl io "$UDID" screenshot shots/1-start.png
+          xcrun simctl launch "$UDID" com.apple.Preferences
+          sleep 5
+          xcrun simctl io "$UDID" screenshot shots/2-licznik.png
+          xcrun simctl terminate "$UDID" pl.passa.app
+          xcrun simctl launch "$UDID" pl.passa.app --passa
+          sleep 8
+          xcrun simctl io "$UDID" screenshot shots/3-passa.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zrzuty-i-log
+          path: |
+            ios/shots
+            ios/testy.log
+          if-no-files-found: ignore
+
+  wydanie:
+    needs: [apka, testy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ipa
+      - name: Wydanie dla AltStore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="iphone-$GITHUB_RUN_NUMBER"
+          node tools/altstore.mjs "$GITHUB_REPOSITORY" "$WERSJA" "$GITHUB_RUN_NUMBER" Passa.ipa "$TAG" > altstore.json
+          gh release create "$TAG" Passa.ipa altstore.json --target "$GITHUB_SHA" --latest \
+            --title "Passa $WERSJA" --notes "Apka na iPhone'a do wgrania przez AltStore."

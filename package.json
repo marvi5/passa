@@ -1,0 +1,11 @@
+{
+  "name": "passa",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "build": "node tools/build.mjs"
+  }
+}
